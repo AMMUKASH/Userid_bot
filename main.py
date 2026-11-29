@@ -5,6 +5,7 @@ import re
 import sys
 import random
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -327,12 +328,31 @@ async def alive_cmd(c, m):
 
 
 async def assistant_help_cmd(c, m):
+    sent = False
     try:
-        await m.delete()
-        await c.send_message(m.chat.id, ASSISTANT_HELP_QUOTE, parse_mode="html")
-    except Exception:
+        await c.send_message(
+            m.chat.id,
+            ASSISTANT_HELP_QUOTE,
+            parse_mode="html",
+            disable_web_page_preview=True,
+        )
+        sent = True
+    except Exception as e:
+        print(f"[HELP HTML ERROR] {e}")
+        plain_help = html.unescape(re.sub(r"<[^>]+>", "", ASSISTANT_HELP_QUOTE))
         try:
-            await m.edit_text(ASSISTANT_HELP_QUOTE, parse_mode="html")
+            await c.send_message(
+                m.chat.id,
+                plain_help[:4000],
+                disable_web_page_preview=True,
+            )
+            sent = True
+        except Exception as e2:
+            print(f"[HELP FALLBACK ERROR] {e2}")
+
+    if sent:
+        try:
+            await m.delete()
         except Exception:
             pass
 
@@ -1063,7 +1083,12 @@ async def tourl_cmd(c, m):
         import requests
 
         with open(path, "rb") as f:
-            resp = requests.post("https://catbox.moe/user/api.php", data={"reqtype": "fileupload"}, files={"fileToUpload": f}, timeout=30)
+            resp = requests.post(
+                "https://catbox.moe/user/api.php",
+                data={"reqtype": "fileupload"},
+                files={"fileToUpload": f},
+                timeout=30,
+            )
         if resp.status_code == 200 and resp.text.startswith("http"):
             await m.edit_text(f"🔗 **ᴜʀʟ:** {resp.text.strip()}")
         else:
