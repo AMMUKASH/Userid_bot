@@ -39,9 +39,11 @@ from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, BotComman
 from pyrogram.raw import types
 
 BOT_START_TIME = time.time()
+ACCOUNTS_PER_PAGE = 5
+TAG_CYCLE_DELAYS = [1.5, 1.8, 2.5, 5.0]
 
 
-def qbox(text: str, expandable: bool = True) -> str:
+def qbox(text: str, expandable: bool = False) -> str:
     attr = " expandable" if expandable else ""
     return f"<blockquote{attr}>{text}</blockquote>"
 
@@ -56,7 +58,7 @@ BOT_PANEL_HELP = qbox(
     "• <code>/update_all</code> — Reload &amp; update all accounts (Owner)\n"
     "• <code>/remove_all</code> — Remove all sessions (Owner)\n"
     "• <code>/broadcast</code> — Broadcast message to all users (Owner)",
-    expandable=True,
+    expandable=False,
 )
 
 ASSISTANT_HELP_QUOTE = qbox(
@@ -79,16 +81,16 @@ ASSISTANT_HELP_QUOTE = qbox(
     "🚀 <b>ᴀᴅᴠᴀɴᴄᴇᴅ:</b>\n"
     "<code>.autoreply</code> · <code>.autoseen</code> · <code>.nightmode</code> · "
     "<code>.gcast</code> · <code>.backup</code> · <code>.restart</code>",
-    expandable=True,
+    expandable=False,
 )
 
 USER_GUIDE_TEXT = (
-    "📖 **『 sᴛᴇᴘ-ʙʏ-sᴛᴇᴘ ᴜsᴇʀ ɢᴜɪᴅᴇ 』** 📖\n\n"
-    "1️⃣ `/add_account` bhejein ya **ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ** button dabaye.\n"
-    "2️⃣ Apna phone number country code ke saath bhejein (e.g. `+91xxxxxxxxxx`).\n"
-    "3️⃣ Telegram se aaya OTP spaces ke saath bhejein (e.g. `1 2 3 4 5`).\n"
+    "📖 <b>『 sᴛᴇᴘ-ʙʏ-sᴛᴇᴘ ᴜsᴇʀ ɢᴜɪᴅᴇ 』</b> 📖\n\n"
+    "1️⃣ <code>/add_account</code> bhejein ya <b>ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ</b> button dabaye.\n"
+    "2️⃣ Apna phone number country code ke saath bhejein (e.g. <code>+91xxxxxxxxxx</code>).\n"
+    "3️⃣ Telegram se aaya OTP spaces ke saath bhejein (e.g. <code>1 2 3 4 5</code>).\n"
     "4️⃣ Agar 2-Step Verification (2FA) password on hai, toh password bhejein.\n"
-    "5️⃣ Login complete hote hi aapka userbot active ho jayega; kisi bhi chat mein `.help` likh kar commands dekhein."
+    "5️⃣ Login complete hote hi aapka userbot active ho jayega; kisi bhi chat mein <code>.help</code> likh kar commands dekhein."
 )
 
 # --- DATABASE CORE ---
@@ -120,7 +122,13 @@ def _load_sessions_sync() -> dict:
         return {}
 
 
-def _save_session_sync(user_id, session_str: str, name: str = "Unknown", phone: str = "N/A", username: str = "None"):
+def _save_session_sync(
+    user_id,
+    session_str: str,
+    name: str = "Unknown",
+    phone: str = "N/A",
+    username: str = "None",
+):
     try:
         sessions_col.update_one(
             {"user_id": str(user_id)},
@@ -142,7 +150,13 @@ async def load_local_sessions() -> dict:
     return await asyncio.to_thread(_load_sessions_sync)
 
 
-async def save_local_session(user_id, session_str: str, name: str = "Unknown", phone: str = "N/A", username: str = "None"):
+async def save_local_session(
+    user_id,
+    session_str: str,
+    name: str = "Unknown",
+    phone: str = "N/A",
+    username: str = "None",
+):
     await asyncio.to_thread(_save_session_sync, user_id, session_str, name, phone, username)
 
 
@@ -306,7 +320,6 @@ def _extract_target_id(m):
 
 # --- USERBOT HANDLERS ---
 async def assistant_help_cmd(c, m):
-    sent = False
     try:
         await c.send_message(
             m.chat.id,
@@ -314,21 +327,13 @@ async def assistant_help_cmd(c, m):
             parse_mode=enums.ParseMode.HTML,
             disable_web_page_preview=True,
         )
-        sent = True
-    except Exception as e:
-        print(f"[HELP HTML ERROR] {e}")
-        plain_help = html.unescape(re.sub(r"<[^>]+>", "", ASSISTANT_HELP_QUOTE))
-        try:
-            await c.send_message(m.chat.id, plain_help, disable_web_page_preview=True)
-            sent = True
-        except Exception as e2:
-            print(f"[HELP FALLBACK ERROR] {e2}")
-
-    if sent:
         try:
             await m.delete()
         except Exception:
             pass
+    except Exception as e:
+        print(f"[HELP QUOTE ERROR] {e}")
+        await m.edit_text(f"❌ **ʜᴇʟᴘ ᴍᴇɴᴜ ᴇʀʀᴏʀ:** `{e}`")
 
 
 async def alive_cmd(c, m):
@@ -687,16 +692,15 @@ async def history_cmd(c, m):
     await m.edit_text("🕒 **ʀᴇᴄᴇɴᴛ ʜɪsᴛᴏʀʏ:**\n" + "\n".join(f"• `{x[:80]}`" for x in hist))
 
 
-async def tagall_cmd(c, m):
+async def _run_tag_loop(c, m, mode: str, input_text: str = ""):
     uid = c.me.id
     active_tasks[uid] = True
-    input_text = m.text.split(None, 1)[1] if len(m.command) > 1 else "ʜᴇʏ, ᴋᴀʜᴀɴ ʜᴏ sʙ?"
     try:
         await m.delete()
     except Exception:
         pass
 
-    msg_counter = 0
+    step_idx = 0
     try:
         async for member in c.get_chat_members(m.chat.id):
             if not active_tasks.get(uid):
@@ -705,44 +709,30 @@ async def tagall_cmd(c, m):
                 continue
             try:
                 mention = f"[{member.user.first_name or 'ᴜsᴇʀ'}](tg://user?id={member.user.id})"
-                await c.send_message(m.chat.id, f"{input_text}\n\n{mention}")
-                msg_counter += 1
-                await asyncio.sleep(4.0 if msg_counter % 3 == 0 else 1.5)
+                if mode == "onetag":
+                    msg = random.choice(DAILY_CHATS).format(mention=mention)
+                else:
+                    msg = f"{input_text}\n\n{mention}"
+                await c.send_message(m.chat.id, msg)
+
+                delay = TAG_CYCLE_DELAYS[step_idx % len(TAG_CYCLE_DELAYS)]
+                step_idx += 1
+                await asyncio.sleep(delay)
             except errors.FloodWait as e:
-                await asyncio.sleep(e.value + 1)
+                await asyncio.sleep(e.value + 2)
             except Exception:
                 pass
     except Exception:
         pass
+
+
+async def tagall_cmd(c, m):
+    input_text = m.text.split(None, 1)[1] if len(m.command) > 1 else "ʜᴇʏ, ᴋᴀʜᴀɴ ʜᴏ sʙ?"
+    await _run_tag_loop(c, m, mode="tagall", input_text=input_text)
 
 
 async def onetag_cmd(c, m):
-    uid = c.me.id
-    active_tasks[uid] = True
-    try:
-        await m.delete()
-    except Exception:
-        pass
-
-    msg_counter = 0
-    try:
-        async for member in c.get_chat_members(m.chat.id):
-            if not active_tasks.get(uid):
-                break
-            if member.user.is_bot or member.user.is_deleted:
-                continue
-            try:
-                mention = f"[{member.user.first_name or 'ᴜsᴇʀ'}](tg://user?id={member.user.id})"
-                msg = random.choice(DAILY_CHATS).format(mention=mention)
-                await c.send_message(m.chat.id, msg)
-                msg_counter += 1
-                await asyncio.sleep(4.0 if msg_counter % 3 == 0 else 1.5)
-            except errors.FloodWait as e:
-                await asyncio.sleep(e.value + 1)
-            except Exception:
-                pass
-    except Exception:
-        pass
+    await _run_tag_loop(c, m, mode="onetag")
 
 
 async def vclogger_toggle_cmd(c, m):
@@ -1138,7 +1128,7 @@ async def add_account_cmd(c, m):
 
 @bot.on_message(filters.command("guide") & filters.private)
 async def guide_cmd(c, m):
-    await m.reply_text(USER_GUIDE_TEXT, disable_web_page_preview=True)
+    await m.reply_text(USER_GUIDE_TEXT, parse_mode=enums.ParseMode.HTML, disable_web_page_preview=True)
 
 
 @bot.on_message(filters.command("help") & filters.private)
@@ -1169,37 +1159,58 @@ def _format_account_detail_html(info: dict) -> str:
     )
 
 
+def _build_account_list_view(saved: dict, page: int = 0):
+    items = list(saved.items())
+    total_items = len(items)
+    total_pages = max(1, (total_items + ACCOUNTS_PER_PAGE - 1) // ACCOUNTS_PER_PAGE)
+    page = max(0, min(page, total_pages - 1))
+
+    start = page * ACCOUNTS_PER_PAGE
+    end = start + ACCOUNTS_PER_PAGE
+    page_items = items[start:end]
+
+    lines = []
+    buttons = []
+
+    for idx, (uid_str, info) in enumerate(page_items, start + 1):
+        status = "🟢" if int(uid_str) in running_ubots else "⚪"
+        name_esc = html.escape(info.get("name") or "Unknown")
+        phone_esc = html.escape(info.get("phone") or "N/A")
+        raw_uname = (info.get("username") or "None").lstrip("@")
+        uname_disp = f"@{html.escape(raw_uname)}" if raw_uname and raw_uname != "None" else "None"
+
+        lines.append(
+            f"{idx}. {status} <b>{name_esc}</b> · <code>{phone_esc}</code> · {uname_disp}"
+        )
+        btn_label = f"{status} {(info.get('name') or 'Account')[:28]}"
+        buttons.append([InlineKeyboardButton(btn_label, callback_data=f"acc_info_{uid_str}_{page}")])
+
+    nav_row = []
+    if page > 0:
+        nav_row.append(InlineKeyboardButton("◀ ᴘʀᴇᴠ", callback_data=f"acc_page_{page - 1}"))
+    if page < total_pages - 1:
+        nav_row.append(InlineKeyboardButton("ɴᴇxᴛ ▶", callback_data=f"acc_page_{page + 1}"))
+    if nav_row:
+        buttons.append(nav_row)
+
+    text = (
+        f"📱 <b>ᴀᴄᴛɪᴠᴇ &amp; sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs ({total_items})</b> "
+        f"· <i>Page {page + 1}/{total_pages}</i>\n\n" + "\n".join(lines)
+    )
+    return text, InlineKeyboardMarkup(buttons)
+
+
 @bot.on_message(filters.command("account_list") & filters.user(OWNER_ID))
 async def account_list_cmd(c, m):
     saved = await load_local_sessions()
     if not saved:
         return await m.reply_text("ℹ️ <b>ɴᴏ sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs ғᴏᴜɴᴅ.</b>", parse_mode=enums.ParseMode.HTML)
 
-    lines = []
-    buttons = []
-    for idx, (uid_str, info) in enumerate(saved.items(), 1):
-        status = "🟢" if int(uid_str) in running_ubots else "⚪"
-        name_esc = html.escape(info.get("name") or "Unknown")
-        phone_esc = html.escape(info.get("phone") or "N/A")
-        raw_uname = (info.get("username") or "None").lstrip("@")
-        uname_disp = f"@{html.escape(raw_uname)}" if raw_uname and raw_uname != "None" else "None"
-        sess_esc = html.escape(info.get("session_str") or "")
-
-        lines.append(
-            f"{idx}. {status} <b>{name_esc}</b> · <code>{phone_esc}</code> · {uname_disp}\n"
-            f"   <code>{sess_esc}</code>"
-        )
-        btn_label = f"{status} {(info.get('name') or 'Account')[:28]}"
-        buttons.append([InlineKeyboardButton(btn_label, callback_data=f"acc_info_{uid_str}")])
-
-    text = f"📱 <b>ᴀᴄᴛɪᴠᴇ &amp; sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs ({len(saved)}):</b>\n\n" + "\n\n".join(lines[:25])
-    if len(text) > 4000:
-        text = text[:3950] + "\n...</code>"
-
+    text, markup = _build_account_list_view(saved, page=0)
     await m.reply_text(
         text,
         parse_mode=enums.ParseMode.HTML,
-        reply_markup=InlineKeyboardMarkup(buttons[:40]),
+        reply_markup=markup,
         disable_web_page_preview=True,
     )
 
@@ -1274,26 +1285,64 @@ async def handle_callbacks(c, q):
         )
         await q.answer()
     elif q.data == "guide_btn":
-        await q.message.reply_text(USER_GUIDE_TEXT, disable_web_page_preview=True)
+        await q.message.reply_text(USER_GUIDE_TEXT, parse_mode=enums.ParseMode.HTML, disable_web_page_preview=True)
         await q.answer()
     elif q.data == "add_btn":
         user_data[q.from_user.id] = {"step": "phone"}
         await q.message.reply_text("📲 **sᴇɴᴅ ʏᴏᴜʀ ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ (+91xxxxxxxxxx):**")
         await q.message.delete()
+    elif q.data and q.data.startswith("acc_page_"):
+        if q.from_user.id != OWNER_ID:
+            return await q.answer("❌ Owner only!", show_alert=True)
+        try:
+            page_num = int(q.data.replace("acc_page_", "", 1))
+        except ValueError:
+            page_num = 0
+        saved = await load_local_sessions()
+        if not saved:
+            return await q.answer("ℹ️ No saved accounts!", show_alert=True)
+        text, markup = _build_account_list_view(saved, page=page_num)
+        try:
+            await q.message.edit_text(
+                text,
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=markup,
+                disable_web_page_preview=True,
+            )
+        except Exception:
+            pass
+        await q.answer()
     elif q.data and q.data.startswith("acc_info_"):
         if q.from_user.id != OWNER_ID:
             return await q.answer("❌ Owner only!", show_alert=True)
-        target_uid = q.data.replace("acc_info_", "", 1)
+        raw_payload = q.data.replace("acc_info_", "", 1)
+        parts = raw_payload.rsplit("_", 1)
+        target_uid = parts[0]
+        return_page = int(parts[1]) if len(parts) == 2 and parts[1].isdigit() else 0
+
         saved = await load_local_sessions()
         info = saved.get(target_uid)
         if not info:
             return await q.answer("❌ Account not found!", show_alert=True)
+
         detail_html = _format_account_detail_html(info)
-        await q.message.reply_text(
-            detail_html,
-            parse_mode=enums.ParseMode.HTML,
-            disable_web_page_preview=True,
-        )
+        back_markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔙 ʙᴀᴄᴋ ᴛᴏ ʟɪsᴛ", callback_data=f"acc_page_{return_page}")]
+        ])
+        try:
+            await q.message.edit_text(
+                detail_html,
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=back_markup,
+                disable_web_page_preview=True,
+            )
+        except Exception:
+            await q.message.reply_text(
+                detail_html,
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=back_markup,
+                disable_web_page_preview=True,
+            )
         await q.answer()
 
 
@@ -1418,11 +1467,11 @@ async def finalize_login(c, m, uid, used_2fa: bool = False):
     first_upper = acc_name.upper()
 
     string_msg_text = (
-        f"🔑 **『 ɴᴏᴠᴀ ᴜsᴇʀʙᴏᴛ sᴛʀɪɴɢ sᴇssɪᴏɴ 』** 🔑\n\n"
-        f"• **ɴᴀᴍᴇ:** {acc_name}\n"
-        f"• **ɴᴜᴍʙᴇʀ:** `{phone_num}`\n"
-        f"• **ᴜsᴇʀɴᴀᴍᴇ:** {acc_username}\n"
-        f"• **ɪᴅ:** `{real_uid}`\n\n"
+        f"🔑 <b>『 ɴᴏᴠᴀ ᴜsᴇʀʙᴏᴛ sᴛʀɪɴɢ sᴇssɪᴏɴ 』</b> 🔑\n\n"
+        f"• <b>ɴᴀᴍᴇ:</b> {html.escape(acc_name)}\n"
+        f"• <b>ɴᴜᴍʙᴇʀ:</b> <code>{html.escape(phone_num)}</code>\n"
+        f"• <b>ᴜsᴇʀɴᴀᴍᴇ:</b> {html.escape(acc_username)}\n"
+        f"• <b>ɪᴅ:</b> <code>{real_uid}</code>\n\n"
         f"<code>{html.escape(session_str)}</code>"
     )
 
