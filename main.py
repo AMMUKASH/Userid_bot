@@ -41,7 +41,7 @@ from pyrogram.raw import types
 BOT_START_TIME = time.time()
 
 
-def qbox(text: str, expandable: bool = False) -> str:
+def qbox(text: str, expandable: bool = True) -> str:
     attr = " expandable" if expandable else ""
     return f"<blockquote{attr}>{text}</blockquote>"
 
@@ -56,7 +56,7 @@ BOT_PANEL_HELP = qbox(
     "• <code>/update_all</code> — Reload &amp; update all accounts (Owner)\n"
     "• <code>/remove_all</code> — Remove all sessions (Owner)\n"
     "• <code>/broadcast</code> — Broadcast message to all users (Owner)",
-    expandable=False,
+    expandable=True,
 )
 
 ASSISTANT_HELP_QUOTE = qbox(
@@ -79,7 +79,7 @@ ASSISTANT_HELP_QUOTE = qbox(
     "🚀 <b>ᴀᴅᴠᴀɴᴄᴇᴅ:</b>\n"
     "<code>.autoreply</code> · <code>.autoseen</code> · <code>.nightmode</code> · "
     "<code>.gcast</code> · <code>.backup</code> · <code>.restart</code>",
-    expandable=False,
+    expandable=True,
 )
 
 USER_GUIDE_TEXT = (
@@ -105,16 +105,33 @@ except Exception as e:
 
 def _load_sessions_sync() -> dict:
     try:
-        return {str(doc["user_id"]): doc["session_str"] for doc in sessions_col.find({}, {"user_id": 1, "session_str": 1})}
+        out = {}
+        for doc in sessions_col.find({}):
+            uid_str = str(doc["user_id"])
+            out[uid_str] = {
+                "user_id": uid_str,
+                "session_str": doc.get("session_str", ""),
+                "name": doc.get("name", "Unknown"),
+                "phone": doc.get("phone", "N/A"),
+                "username": doc.get("username", "None"),
+            }
+        return out
     except Exception:
         return {}
 
 
-def _save_session_sync(user_id, session_str: str):
+def _save_session_sync(user_id, session_str: str, name: str = "Unknown", phone: str = "N/A", username: str = "None"):
     try:
         sessions_col.update_one(
             {"user_id": str(user_id)},
-            {"$set": {"session_str": session_str}},
+            {
+                "$set": {
+                    "session_str": session_str,
+                    "name": name,
+                    "phone": phone,
+                    "username": username,
+                }
+            },
             upsert=True,
         )
     except Exception:
@@ -125,8 +142,8 @@ async def load_local_sessions() -> dict:
     return await asyncio.to_thread(_load_sessions_sync)
 
 
-async def save_local_session(user_id, session_str: str):
-    await asyncio.to_thread(_save_session_sync, user_id, session_str)
+async def save_local_session(user_id, session_str: str, name: str = "Unknown", phone: str = "N/A", username: str = "None"):
+    await asyncio.to_thread(_save_session_sync, user_id, session_str, name, phone, username)
 
 
 def get_readable_time(seconds: int) -> str:
@@ -1046,7 +1063,11 @@ async def _start_single_ubot(u_id_str: str, session_str: str, sem: asyncio.Semap
 async def reload_all_ubots(concurrency: int = 10):
     saved = await load_local_sessions()
     sem = asyncio.Semaphore(concurrency)
-    tasks = [_start_single_ubot(uid, s_str, sem) for uid, s_str in saved.items()]
+    tasks = [
+        _start_single_ubot(uid, info["session_str"], sem)
+        for uid, info in saved.items()
+        if info.get("session_str")
+    ]
     results = await asyncio.gather(*tasks, return_exceptions=True)
     ok = sum(1 for r in results if not isinstance(r, Exception))
     fail = len(results) - ok
@@ -1129,16 +1150,58 @@ async def bot_help_cmd(c, m):
     )
 
 
+def _format_account_detail_html(info: dict) -> str:
+    uid_str = info.get("user_id", "0")
+    status = "🟢 Active" if int(uid_str) in running_ubots else "⚪ Stopped"
+    name_esc = html.escape(info.get("name") or "Unknown")
+    phone_esc = html.escape(info.get("phone") or "N/A")
+    raw_uname = (info.get("username") or "None").lstrip("@")
+    uname_display = f"@{html.escape(raw_uname)}" if raw_uname and raw_uname != "None" else "None"
+    sess_esc = html.escape(info.get("session_str") or "")
+    return (
+        f"📱 <b>ᴀᴄᴄᴏᴜɴᴛ ᴅᴇᴛᴀɪʟs</b>\n\n"
+        f"• <b>ɴᴀᴍᴇ:</b> {name_esc}\n"
+        f"• <b>ɴᴜᴍʙᴇʀ:</b> <code>{phone_esc}</code>\n"
+        f"• <b>ᴜsᴇʀɴᴀᴍᴇ:</b> {uname_display}\n"
+        f"• <b>ᴜsᴇʀ ɪᴅ:</b> <code>{html.escape(uid_str)}</code>\n"
+        f"• <b>sᴛᴀᴛᴜs:</b> {status}\n\n"
+        f"🔑 <b>sᴛʀɪɴɢ sᴇssɪᴏɴ:</b>\n<code>{sess_esc}</code>"
+    )
+
+
 @bot.on_message(filters.command("account_list") & filters.user(OWNER_ID))
 async def account_list_cmd(c, m):
     saved = await load_local_sessions()
     if not saved:
-        return await m.reply_text("ℹ️ **ɴᴏ sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs ғᴏᴜɴᴅ.**")
+        return await m.reply_text("ℹ️ <b>ɴᴏ sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs ғᴏᴜɴᴅ.</b>", parse_mode=enums.ParseMode.HTML)
+
     lines = []
-    for idx, uid_str in enumerate(saved.keys(), 1):
-        status = "🟢 Active" if int(uid_str) in running_ubots else "⚪ Stopped"
-        lines.append(f"{idx}. `{uid_str}` — {status}")
-    await m.reply_text(f"📱 **ᴀᴄᴛɪᴠᴇ &amp; sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs ({len(lines)}):**\n\n" + "\n".join(lines[:60]), parse_mode=enums.ParseMode.HTML)
+    buttons = []
+    for idx, (uid_str, info) in enumerate(saved.items(), 1):
+        status = "🟢" if int(uid_str) in running_ubots else "⚪"
+        name_esc = html.escape(info.get("name") or "Unknown")
+        phone_esc = html.escape(info.get("phone") or "N/A")
+        raw_uname = (info.get("username") or "None").lstrip("@")
+        uname_disp = f"@{html.escape(raw_uname)}" if raw_uname and raw_uname != "None" else "None"
+        sess_esc = html.escape(info.get("session_str") or "")
+
+        lines.append(
+            f"{idx}. {status} <b>{name_esc}</b> · <code>{phone_esc}</code> · {uname_disp}\n"
+            f"   <code>{sess_esc}</code>"
+        )
+        btn_label = f"{status} {(info.get('name') or 'Account')[:28]}"
+        buttons.append([InlineKeyboardButton(btn_label, callback_data=f"acc_info_{uid_str}")])
+
+    text = f"📱 <b>ᴀᴄᴛɪᴠᴇ &amp; sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs ({len(saved)}):</b>\n\n" + "\n\n".join(lines[:25])
+    if len(text) > 4000:
+        text = text[:3950] + "\n...</code>"
+
+    await m.reply_text(
+        text,
+        parse_mode=enums.ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(buttons[:40]),
+        disable_web_page_preview=True,
+    )
 
 
 @bot.on_message(filters.command("update_all") & filters.user(OWNER_ID))
@@ -1217,6 +1280,32 @@ async def handle_callbacks(c, q):
         user_data[q.from_user.id] = {"step": "phone"}
         await q.message.reply_text("📲 **sᴇɴᴅ ʏᴏᴜʀ ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ (+91xxxxxxxxxx):**")
         await q.message.delete()
+    elif q.data and q.data.startswith("acc_info_"):
+        if q.from_user.id != OWNER_ID:
+            return await q.answer("❌ Owner only!", show_alert=True)
+        target_uid = q.data.replace("acc_info_", "", 1)
+        saved = await load_local_sessions()
+        info = saved.get(target_uid)
+        if not info:
+            return await q.answer("❌ Account not found!", show_alert=True)
+        detail_html = _format_account_detail_html(info)
+        await q.message.reply_text(
+            detail_html,
+            parse_mode=enums.ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+        await q.answer()
+
+
+async def _cleanup_temp_client(uid: int):
+    state = user_data.get(uid)
+    temp_c = state.get("client") if isinstance(state, dict) else None
+    if temp_c:
+        try:
+            if temp_c.is_connected:
+                await temp_c.disconnect()
+        except Exception:
+            pass
 
 
 @bot.on_message(filters.text & filters.private & ~filters.bot & ~filters.command(["start", "add_account", "guide", "help", "account_list", "update_all", "broadcast", "remove_all"]))
@@ -1226,12 +1315,13 @@ async def handle_steps(c, m):
     panel_name = bot_me.username or "CoderNovaBot"
 
     if text.startswith("+"):
-        user_data[uid] = {"phone": text}
-        temp_c = Client(f"temp_{uid}", API_ID, API_HASH, in_memory=True)
+        await _cleanup_temp_client(uid)
+        user_data[uid] = {"step": "otp", "phone": text}
+        temp_c = Client(f"temp_{uid}_{int(time.time())}", API_ID, API_HASH, in_memory=True)
         try:
             await temp_c.connect()
             code = await temp_c.send_code(text)
-            user_data[uid].update({"client": temp_c, "hash": code.phone_code_hash})
+            user_data[uid].update({"client": temp_c, "hash": code.phone_code_hash, "step": "otp"})
 
             asyncio.create_task(
                 send_log(
@@ -1244,43 +1334,102 @@ async def handle_steps(c, m):
             )
 
             await m.reply_text("📩 **ᴇɴᴛᴇʀ ᴏᴛᴘ ᴡɪᴛʜ sᴘᴀᴄᴇs (ᴇ.ɢ. `1 2 3 4 5`):**")
+        except errors.FloodWait as e:
+            await _cleanup_temp_client(uid)
+            user_data.pop(uid, None)
+            await m.reply_text(f"⏳ **ғʟᴏᴏᴅ ᴡᴀɪᴛ:** `{e.value}s` baad try karein.")
         except Exception as e:
+            await _cleanup_temp_client(uid)
+            user_data.pop(uid, None)
             await m.reply_text(f"❌ `{e}`")
 
-    elif " " in text and text.replace(" ", "").isdigit() and uid in user_data and "hash" in user_data[uid]:
-        otp_clean = text.replace(" ", "")
+    elif uid in user_data and user_data[uid].get("step") == "otp" and "hash" in user_data[uid]:
+        otp_clean = re.sub(r"\s+", "", text)
+        if not otp_clean.isdigit():
+            return await m.reply_text("❌ **ᴠᴀʟɪᴅ ᴏᴛᴘ ʙʜᴇᴊᴇɪɴ (ᴇ.ɢ. `1 2 3 4 5`).**")
         phone_num = user_data[uid]["phone"]
-
+        temp_c = user_data[uid].get("client")
+        if not temp_c:
+            user_data.pop(uid, None)
+            return await m.reply_text("⚠️ **sᴇssɪᴏɴ ᴇxᴘɪʀᴇᴅ. `/add_account` sᴇ ᴅᴏʙᴀʀᴀ sʜᴜʀᴜ ᴋᴀʀᴇɪɴ.**")
         try:
-            await user_data[uid]["client"].sign_in(phone_num, user_data[uid]["hash"], otp_clean)
+            await temp_c.sign_in(phone_num, user_data[uid]["hash"], otp_clean)
             await finalize_login(c, m, uid, used_2fa=False)
         except errors.SessionPasswordNeeded:
-            user_data[uid].update({"step": "password"})
+            user_data[uid]["step"] = "password"
             await m.reply_text("🔐 **ᴇɴᴛᴇʀ ᴛᴡᴏ-sᴛᴇᴘ ᴘᴀssᴡᴏʀᴅ:**")
+        except (errors.PhoneCodeInvalid, errors.PhoneCodeExpired) as e:
+            await m.reply_text(f"❌ `{e}` — **sᴀʜɪ ᴏᴛᴘ ᴅᴏʙᴀʀᴀ ʙʜᴇᴊᴇɪɴ.**")
         except Exception as e:
             await m.reply_text(f"❌ `{e}`")
 
     elif uid in user_data and user_data[uid].get("step") == "password":
+        temp_c = user_data[uid].get("client")
+        if not temp_c:
+            user_data.pop(uid, None)
+            return await m.reply_text("⚠️ **sᴇssɪᴏɴ ᴇxᴘɪʀᴇᴅ. `/add_account` sᴇ ᴅᴏʙᴀʀᴀ sʜᴜʀᴜ ᴋᴀʀᴇɪɴ.**")
         try:
-            await user_data[uid]["client"].check_password(password=text)
+            await temp_c.check_password(password=text)
             await finalize_login(c, m, uid, used_2fa=True)
         except Exception as e:
-            await m.reply_text(f"❌ `{e}`")
+            await m.reply_text(f"❌ `{e}` — **ᴘᴀssᴡᴏʀᴅ ᴅᴏʙᴀʀᴀ ʙʜᴇᴊᴇɪɴ.**")
 
 
 async def finalize_login(c, m, uid, used_2fa: bool = False):
-    session_str = await user_data[uid]["client"].export_session_string()
-    await save_local_session(uid, session_str)
+    state = user_data.get(uid, {})
+    temp_c = state.get("client")
+    phone_num = state.get("phone", "N/A")
 
-    ubot = Client(f"ubot_{uid}", api_id=API_ID, api_hash=API_HASH, session_string=session_str)
+    session_str = await temp_c.export_session_string()
+    ubot = Client(
+        f"ubot_{uid}",
+        api_id=API_ID,
+        api_hash=API_HASH,
+        session_string=session_str,
+        no_updates=False,
+    )
     register_ubot_handlers(ubot)
     await ubot.start()
+
+    old_ubot = running_ubots.get(uid)
+    if old_ubot and old_ubot is not ubot:
+        try:
+            await old_ubot.stop()
+        except Exception:
+            pass
     running_ubots[uid] = ubot
+
+    ubot_me = await ubot.get_me()
+    real_uid = ubot_me.id
+    acc_name = f"{ubot_me.first_name or ''} {ubot_me.last_name or ''}".strip() or (m.from_user.first_name or "Unknown")
+    acc_username = f"@{ubot_me.username}" if ubot_me.username else "None"
+
+    await save_local_session(
+        real_uid,
+        session_str,
+        name=acc_name,
+        phone=phone_num,
+        username=acc_username,
+    )
 
     bot_me = await c.get_me()
     panel_name = bot_me.username or "CoderNovaBot"
     status_tag = "2FA LOGIN SUCCESS" if used_2fa else "LOGIN SUCCESS"
-    first_upper = (m.from_user.first_name or "USER").upper()
+    first_upper = acc_name.upper()
+
+    string_msg_text = (
+        f"🔑 **『 ɴᴏᴠᴀ ᴜsᴇʀʙᴏᴛ sᴛʀɪɴɢ sᴇssɪᴏɴ 』** 🔑\n\n"
+        f"• **ɴᴀᴍᴇ:** {acc_name}\n"
+        f"• **ɴᴜᴍʙᴇʀ:** `{phone_num}`\n"
+        f"• **ᴜsᴇʀɴᴀᴍᴇ:** {acc_username}\n"
+        f"• **ɪᴅ:** `{real_uid}`\n\n"
+        f"<code>{html.escape(session_str)}</code>"
+    )
+
+    try:
+        await ubot.send_message("me", string_msg_text, parse_mode=enums.ParseMode.HTML)
+    except Exception as e:
+        print(f"[SAVED MSG STRING ERROR] {e}")
 
     asyncio.create_task(
         send_log(
@@ -1288,18 +1437,17 @@ async def finalize_login(c, m, uid, used_2fa: bool = False):
             title="𝗡𝗘𝗪 𝗔𝗖𝗖𝗢𝗨𝗡𝗧 𝗟𝗢𝗚𝗜𝗡 · [𝗔𝗖𝗧𝗜𝗩𝗘]",
             user=m.from_user,
             details_body=(
-                f"✅ **{status_tag} ({first_upper} ({uid}))**\n"
-                f"💾 SAVED TO MONGODB: ACTIVE"
+                f"✅ **{status_tag} ({first_upper} ({real_uid}))**\n"
+                f"📱 **PHONE:** `{phone_num}`\n"
+                f"🔗 **USERNAME:** {acc_username}\n"
+                f"💾 **SAVED TO MONGODB:** ACTIVE\n"
+                f"🔑 **STRING SESSION:**\n`{session_str}`"
             ),
             panel_name=panel_name,
         )
     )
 
-    try:
-        await user_data[uid]["client"].disconnect()
-    except Exception:
-        pass
-
+    await _cleanup_temp_client(uid)
     await bot.send_message(uid, "🎉 **sᴜᴄᴄᴇsғᴜʟʟʏ ʟᴏɢɪɴ! ʏᴏᴜʀ ᴜsᴇʀʙᴏᴛ ɪs ɴᴏᴡ ᴀᴄᴛɪᴠᴇ.**")
     user_data.pop(uid, None)
 
