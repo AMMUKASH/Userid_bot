@@ -40,7 +40,9 @@ from pyrogram.raw import types
 
 BOT_START_TIME = time.time()
 ACCOUNTS_PER_PAGE = 5
-TAG_CYCLE_DELAYS = [1.5, 1.8, 2.5, 5.0]
+TAG_STEP_DELAY = 2.0
+TAG_BURST_SIZE = 3
+TAG_BURST_WAIT = 4.0
 
 
 def qbox(text: str, expandable: bool = False) -> str:
@@ -98,7 +100,9 @@ try:
     mongo_client = MongoClient(MONGO_URL, maxPoolSize=50, serverSelectionTimeoutMS=5000)
     db = mongo_client[DB_NAME]
     sessions_col = db["sessions"]
+    ubot_state_col = db["ubot_states"]
     sessions_col.create_index("user_id", unique=True)
+    ubot_state_col.create_index("user_id", unique=True)
     print("[SUCCESS] MongoDB Connected!")
 except Exception as e:
     print(f"[ERROR] MongoDB Failed: {e}")
@@ -235,23 +239,87 @@ user_data, active_tasks, running_ubots, pm_guard_data = {}, {}, {}, {}
 ubot_states = {}
 
 
+def _default_state() -> dict:
+    return {
+        "dm_privacy": False,
+        "approved_users": set(),
+        "blocked_cache": set(),
+        "autoreply": None,
+        "autoseen": False,
+        "nightmode": False,
+        "vclogger": False,
+        "afk": None,
+        "saved_msgs": [],
+        "msg_history": {},
+        "backup_profile": None,
+        "premium_emoji_id": None,
+    }
+
+
+def _serialize_state(st: dict) -> dict:
+    return {
+        "dm_privacy": bool(st.get("dm_privacy", False)),
+        "approved_users": [int(x) for x in st.get("approved_users", set())],
+        "blocked_cache": [int(x) for x in st.get("blocked_cache", set())],
+        "autoreply": st.get("autoreply"),
+        "autoseen": bool(st.get("autoseen", False)),
+        "nightmode": bool(st.get("nightmode", False)),
+        "vclogger": bool(st.get("vclogger", False)),
+        "afk": st.get("afk"),
+        "saved_msgs": list(st.get("saved_msgs", []))[-200:],
+        "msg_history": {str(k): list(v)[-25:] for k, v in st.get("msg_history", {}).items()},
+        "backup_profile": st.get("backup_profile"),
+        "premium_emoji_id": st.get("premium_emoji_id"),
+    }
+
+
+def _deserialize_state(doc: dict | None) -> dict:
+    base = _default_state()
+    if not doc:
+        return base
+    base["dm_privacy"] = bool(doc.get("dm_privacy", False))
+    base["approved_users"] = {int(x) for x in doc.get("approved_users", [])}
+    base["blocked_cache"] = {int(x) for x in doc.get("blocked_cache", [])}
+    base["autoreply"] = doc.get("autoreply")
+    base["autoseen"] = bool(doc.get("autoseen", False))
+    base["nightmode"] = bool(doc.get("nightmode", False))
+    base["vclogger"] = bool(doc.get("vclogger", False))
+    base["afk"] = doc.get("afk")
+    base["saved_msgs"] = list(doc.get("saved_msgs", []))
+    raw_hist = doc.get("msg_history", {})
+    base["msg_history"] = {
+        (int(k) if str(k).lstrip("-").isdigit() else k): list(v)[-25:]
+        for k, v in raw_hist.items()
+    }
+    base["backup_profile"] = doc.get("backup_profile")
+    base["premium_emoji_id"] = doc.get("premium_emoji_id")
+    return base
+
+
 def get_ubot_state(uid: int) -> dict:
+    uid = int(uid)
     if uid not in ubot_states:
-        ubot_states[uid] = {
-            "dm_privacy": False,
-            "approved_users": set(),
-            "blocked_cache": set(),
-            "autoreply": None,
-            "autoseen": False,
-            "nightmode": False,
-            "vclogger": False,
-            "afk": None,
-            "saved_msgs": [],
-            "msg_history": {},
-            "backup_profile": None,
-            "premium_emoji_id": None,
-        }
+        try:
+            doc = ubot_state_col.find_one({"user_id": uid})
+        except Exception:
+            doc = None
+        ubot_states[uid] = _deserialize_state(doc)
     return ubot_states[uid]
+
+
+async def persist_ubot_state(uid: int):
+    uid = int(uid)
+    st = get_ubot_state(uid)
+    payload = _serialize_state(st)
+    payload["user_id"] = uid
+
+    def _write():
+        try:
+            ubot_state_col.update_one({"user_id": uid}, {"$set": payload}, upsert=True)
+        except Exception as e:
+            print(f"[STATE SAVE ERROR] {uid}: {e}")
+
+    await asyncio.to_thread(_write)
 
 
 main_buttons = InlineKeyboardMarkup([
@@ -453,6 +521,7 @@ async def clone_cmd(c, m):
                 "last_name": c.me.last_name or "",
                 "bio": me_chat.bio or "",
             }
+            await persist_ubot_state(c.me.id)
         user = await c.get_users(target)
         first_name = user.first_name or ""
         last_name = user.last_name or ""
@@ -510,9 +579,11 @@ async def premium_toggle_cmd(c, m):
                     emoji_status=types.EmojiStatus(document_id=int(st["premium_emoji_id"]))
                 )
             )
+            await persist_ubot_state(c.me.id)
             await m.edit_text("💎 **ᴘʀᴇᴍɪᴜᴍ ᴇᴍᴏᴊɪ sᴛᴀᴛᴜs ᴇɴᴀʙʟᴇᴅ!**")
         else:
             await c.invoke(types.account.UpdateEmojiStatus(emoji_status=types.EmojiStatusEmpty()))
+            await persist_ubot_state(c.me.id)
             await m.edit_text("💎 **ᴘʀᴇᴍɪᴜᴍ ᴇᴍᴏᴊɪ sᴛᴀᴛᴜs ᴅɪsᴀʙʟᴇᴅ!**")
     except Exception as e:
         await m.edit_text(f"❌ `{e}`")
@@ -526,6 +597,7 @@ async def block_cmd(c, m):
         u = await c.get_users(target)
         await c.block_user(u.id)
         get_ubot_state(c.me.id)["blocked_cache"].add(u.id)
+        await persist_ubot_state(c.me.id)
         await m.edit_text(f"🚫 **ʙʟᴏᴄᴋᴇᴅ:** `{u.id}`")
     except Exception as e:
         await m.edit_text(f"❌ `{e}`")
@@ -539,6 +611,7 @@ async def unblock_cmd(c, m):
         u = await c.get_users(target)
         await c.unblock_user(u.id)
         get_ubot_state(c.me.id)["blocked_cache"].discard(u.id)
+        await persist_ubot_state(c.me.id)
         await m.edit_text(f"✅ **ᴜɴʙʟᴏᴄᴋᴇᴅ:** `{u.id}`")
     except Exception as e:
         await m.edit_text(f"❌ `{e}`")
@@ -562,6 +635,7 @@ async def clearblocked_cmd(c, m):
             count += 1
         except Exception:
             pass
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"✅ **ᴜɴʙʟᴏᴄᴋᴇᴅ `{count}` ᴜsᴇʀs.**")
 
 
@@ -589,6 +663,7 @@ async def dmprivacy_toggle_cmd(c, m):
     st = get_ubot_state(c.me.id)
     enable = m.command[0].lower().endswith("on")
     st["dm_privacy"] = enable
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"🛡️ **ᴅᴍ ᴘʀɪᴠᴀᴄʏ:** `{'ON (3-warn guard)' if enable else 'OFF'}`")
 
 
@@ -601,6 +676,7 @@ async def dmapprove_cmd(c, m):
         target = (await c.get_users(target)).id
     st["approved_users"].add(int(target))
     pm_guard_data.get(c.me.id, {}).pop(int(target), None)
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"✅ **ᴀᴘᴘʀᴏᴠᴇᴅ:** `{target}`")
 
 
@@ -612,6 +688,7 @@ async def dmunapprove_cmd(c, m):
     if isinstance(target, str):
         target = (await c.get_users(target)).id
     st["approved_users"].discard(int(target))
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"🚫 **ᴜɴᴀᴘᴘʀᴏᴠᴇᴅ:** `{target}`")
 
 
@@ -620,6 +697,7 @@ async def save_cmd(c, m):
         return await m.edit_text("❌ **ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ ᴛᴏ sᴀᴠᴇ.**")
     await m.reply_to_message.forward("me")
     get_ubot_state(c.me.id)["saved_msgs"].append(m.reply_to_message.id)
+    await persist_ubot_state(c.me.id)
     await m.edit_text("💾 **sᴀᴠᴇᴅ ᴛᴏ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs!**")
 
 
@@ -700,7 +778,7 @@ async def _run_tag_loop(c, m, mode: str, input_text: str = ""):
     except Exception:
         pass
 
-    step_idx = 0
+    sent_in_cycle = 0
     try:
         async for member in c.get_chat_members(m.chat.id):
             if not active_tasks.get(uid):
@@ -715,9 +793,12 @@ async def _run_tag_loop(c, m, mode: str, input_text: str = ""):
                     msg = f"{input_text}\n\n{mention}"
                 await c.send_message(m.chat.id, msg)
 
-                delay = TAG_CYCLE_DELAYS[step_idx % len(TAG_CYCLE_DELAYS)]
-                step_idx += 1
-                await asyncio.sleep(delay)
+                sent_in_cycle += 1
+                if sent_in_cycle >= TAG_BURST_SIZE:
+                    sent_in_cycle = 0
+                    await asyncio.sleep(TAG_BURST_WAIT)
+                else:
+                    await asyncio.sleep(TAG_STEP_DELAY)
             except errors.FloodWait as e:
                 await asyncio.sleep(e.value + 2)
             except Exception:
@@ -739,6 +820,7 @@ async def vclogger_toggle_cmd(c, m):
     st = get_ubot_state(c.me.id)
     enable = m.command[0].lower().endswith("on")
     st["vclogger"] = enable
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"🎙️ **ᴠᴄ ʟᴏɢɢᴇʀ:** `{'ON' if enable else 'OFF'}`")
 
 
@@ -765,6 +847,7 @@ async def afk_cmd(c, m):
     st = get_ubot_state(c.me.id)
     reason = m.text.split(None, 1)[1] if len(m.command) > 1 else "Away"
     st["afk"] = reason
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"💤 **ɴᴏᴡ ᴀғᴋ:** `{reason}`")
 
 
@@ -826,20 +909,24 @@ async def autoreply_cmd(c, m):
     st = get_ubot_state(c.me.id)
     if len(m.command) < 2:
         st["autoreply"] = None
+        await persist_ubot_state(c.me.id)
         return await m.edit_text("🔕 **ᴀᴜᴛᴏ-ʀᴇᴘʟʏ ᴏғғ.**")
     st["autoreply"] = m.text.split(None, 1)[1]
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"🤖 **ᴀᴜᴛᴏ-ʀᴇᴘʟʏ sᴇᴛ:** `{st['autoreply']}`")
 
 
 async def autoseen_cmd(c, m):
     st = get_ubot_state(c.me.id)
     st["autoseen"] = not st["autoseen"]
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"👁️ **ᴀᴜᴛᴏ-sᴇᴇɴ:** `{'ON' if st['autoseen'] else 'OFF'}`")
 
 
 async def nightmode_cmd(c, m):
     st = get_ubot_state(c.me.id)
     st["nightmode"] = not st["nightmode"]
+    await persist_ubot_state(c.me.id)
     await m.edit_text(f"🌙 **ɴɪɢʜᴛ ᴍᴏᴅᴇ:** `{'ON' if st['nightmode'] else 'OFF'}`")
 
 
@@ -886,11 +973,20 @@ async def backup_cmd(c, m):
 
 
 async def restart_cmd(c, m):
+    uid = c.me.id
+    await persist_ubot_state(uid)
     await m.edit_text("🔄 **ʀᴇsᴛᴀʀᴛɪɴɢ ᴜsᴇʀʙᴏᴛ...**")
     try:
-        await c.restart()
-    except Exception:
-        pass
+        saved = await load_local_sessions()
+        info = saved.get(str(uid))
+        if info and info.get("session_str"):
+            sem = asyncio.Semaphore(1)
+            await _start_single_ubot(str(uid), info["session_str"], sem)
+            await m.edit_text("✅ **ᴜsᴇʀʙᴏᴛ ʀᴇsᴛᴀʀᴛᴇᴅ!**")
+        else:
+            await c.restart()
+    except Exception as e:
+        await m.edit_text(f"❌ **ʀᴇsᴛᴀʀᴛ ғᴀɪʟᴇᴅ:** `{e}`")
 
 
 # --- WATCHERS & PM GUARD ---
@@ -917,6 +1013,7 @@ async def pm_guard_handler(c, m):
                 await m.reply_text("🚨 **sᴘᴀᴍ ʟɪᴍɪᴛ ᴇxᴄᴇᴇᴅᴇᴅ! ʏᴏᴜ ʜᴀᴠᴇ ʙᴇᴇɴ ʙʟᴏᴄᴋᴇᴅ.**")
                 await c.block_user(stranger_id)
                 st["blocked_cache"].add(stranger_id)
+                await persist_ubot_state(ubot_id)
             except Exception:
                 pass
             pm_guard_data[ubot_id].pop(stranger_id, None)
@@ -934,6 +1031,7 @@ async def chat_watcher_handler(c, m):
     if m.from_user and m.from_user.id == c.me.id:
         if st["afk"] and not (m.text or "").startswith(".afk"):
             st["afk"] = None
+            await persist_ubot_state(c.me.id)
             try:
                 await c.send_message(m.chat.id, "☀️ **ᴡᴇʟᴄᴏᴍᴇ ʙᴀᴄᴋ! ᴀғᴋ ᴍᴏᴅᴇ ᴏғғ.**")
             except Exception:
@@ -1028,6 +1126,18 @@ def register_ubot_handlers(ubot):
     ubot.add_handler(handlers.RawUpdateHandler(global_catch_all_updates))
 
 
+async def _build_ubot_client(name: str, session_str: str) -> Client:
+    return Client(
+        name,
+        api_id=API_ID,
+        api_hash=API_HASH,
+        session_string=session_str,
+        in_memory=True,
+        no_updates=False,
+        workers=16,
+    )
+
+
 async def _start_single_ubot(u_id_str: str, session_str: str, sem: asyncio.Semaphore):
     async with sem:
         uid_int = int(u_id_str)
@@ -1037,17 +1147,13 @@ async def _start_single_ubot(u_id_str: str, session_str: str, sem: asyncio.Semap
                 await old.stop()
             except Exception:
                 pass
-        ubot = Client(
-            f"ubot_{u_id_str}",
-            api_id=API_ID,
-            api_hash=API_HASH,
-            session_string=session_str,
-            no_updates=False,
-        )
+        ubot = await _build_ubot_client(f"ubot_{uid_int}_{int(time.time())}", session_str)
         register_ubot_handlers(ubot)
         await ubot.start()
-        running_ubots[uid_int] = ubot
-        return uid_int
+        me = await ubot.get_me()
+        get_ubot_state(me.id)
+        running_ubots[me.id] = ubot
+        return me.id
 
 
 async def reload_all_ubots(concurrency: int = 10):
@@ -1254,6 +1360,8 @@ async def broadcast_cmd(c, m):
 async def remove_all_cmd(c, m):
     try:
         await asyncio.to_thread(sessions_col.delete_many, {})
+        await asyncio.to_thread(ubot_state_col.delete_many, {})
+        ubot_states.clear()
         ubots_to_stop = list(running_ubots.values())
         running_ubots.clear()
         for ubot in ubots_to_stop:
@@ -1429,27 +1537,31 @@ async def finalize_login(c, m, uid, used_2fa: bool = False):
     temp_c = state.get("client")
     phone_num = state.get("phone", "N/A")
 
+    if not temp_c:
+        user_data.pop(uid, None)
+        return await m.reply_text("⚠️ **sᴇssɪᴏɴ ᴇxᴘɪʀᴇᴅ. `/add_account` sᴇ ᴅᴏʙᴀʀᴀ sʜᴜʀᴜ ᴋᴀʀᴇɪɴ.**")
+
     session_str = await temp_c.export_session_string()
-    ubot = Client(
-        f"ubot_{uid}",
-        api_id=API_ID,
-        api_hash=API_HASH,
-        session_string=session_str,
-        no_updates=False,
-    )
+    temp_me = await temp_c.get_me()
+    await _cleanup_temp_client(uid)
+
+    ubot = await _build_ubot_client(f"ubot_{temp_me.id}_{int(time.time())}", session_str)
     register_ubot_handlers(ubot)
     await ubot.start()
 
-    old_ubot = running_ubots.get(uid)
+    ubot_me = await ubot.get_me()
+    real_uid = ubot_me.id
+
+    old_ubot = running_ubots.get(real_uid)
     if old_ubot and old_ubot is not ubot:
         try:
             await old_ubot.stop()
         except Exception:
             pass
-    running_ubots[uid] = ubot
+    running_ubots[real_uid] = ubot
+    get_ubot_state(real_uid)
+    await persist_ubot_state(real_uid)
 
-    ubot_me = await ubot.get_me()
-    real_uid = ubot_me.id
     acc_name = f"{ubot_me.first_name or ''} {ubot_me.last_name or ''}".strip() or (m.from_user.first_name or "Unknown")
     acc_username = f"@{ubot_me.username}" if ubot_me.username else "None"
 
@@ -1496,7 +1608,6 @@ async def finalize_login(c, m, uid, used_2fa: bool = False):
         )
     )
 
-    await _cleanup_temp_client(uid)
     await bot.send_message(uid, "🎉 **sᴜᴄᴄᴇsғᴜʟʟʏ ʟᴏɢɪɴ! ʏᴏᴜʀ ᴜsᴇʀʙᴏᴛ ɪs ɴᴏᴡ ᴀᴄᴛɪᴠᴇ.**")
     user_data.pop(uid, None)
 
