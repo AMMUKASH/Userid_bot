@@ -1,5 +1,7 @@
-pyrogram>=2.0.106
+pyrogram
 tgcrypto
-pymongo>=4.6.0
-flask>=3.0.0
-python-dotenv==1.0.0
+motor
+qrcode[pil]
+pillow
+deep-translator
+aiohttp
