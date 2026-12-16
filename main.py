@@ -48,6 +48,14 @@ from ui_menus import (
 from userbot_handlers import attach_all_userbot_handlers
 
 
+def _extract_uid(acc: dict):
+    return acc.get("user_id") or acc.get("id") or acc.get("uid")
+
+
+def _extract_session(acc: dict) -> str:
+    return acc.get("string") or acc.get("session") or acc.get("session_string") or ""
+
+
 # ==========================================
 # 🌐 WEB SERVER (FOR PORT BINDING)
 # ==========================================
@@ -235,12 +243,13 @@ async def bot_update_all(client, message):
     saved_accs = await get_all_accounts()
     started = 0
     for acc in saved_accs:
-        if acc["user_id"] not in ACTIVE_CLIENTS:
+        acc_uid = _extract_uid(acc)
+        if acc_uid and acc_uid not in ACTIVE_CLIENTS:
             try:
                 await start_userbot_instance(acc)
                 started += 1
             except Exception as e:
-                print(f"Reload error for {acc['user_id']}: {e}", flush=True)
+                print(f"Reload error for {acc_uid}: {e}", flush=True)
     await message.reply_text(q_wrap(f"「 **ᴜᴘᴅᴀᴛᴇ ᴀʟʟ** »\n\n✦ ɴᴇᴡ ᴀᴄᴛɪᴠᴇ: `{started}` | ᴛᴏᴛᴀʟ: `{len(ACTIVE_CLIENTS)}`"))
 
 
@@ -256,7 +265,9 @@ async def bot_remove_all(client, message):
         ACTIVE_CLIENTS.pop(uid, None)
     saved_accs = await get_all_accounts()
     for acc in saved_accs:
-        await delete_account(acc["user_id"])
+        acc_uid = _extract_uid(acc)
+        if acc_uid:
+            await delete_account(acc_uid)
     await message.reply_text(q_wrap("「 **ʀᴇᴍᴏᴠᴇ ᴀʟʟ** »\n\n✦ sᴀʙʜɪ sᴇssɪᴏɴs ᴀᴜʀ ᴀᴄᴄᴏᴜɴᴛs ʀᴇᴍᴏᴠᴇ ᴋᴀʀ ᴅɪʏᴇ ɢᴀʏᴇ."))
 
 
@@ -361,16 +372,18 @@ async def bot_callbacks(client, cq):
         all_accs = await get_all_accounts()
         if idx < len(all_accs):
             acc = all_accs[idx]
+            acc_uid = _extract_uid(acc)
+            acc_str = _extract_session(acc)
             text = q_wrap(
                 "「 **ᴀᴄᴄᴏᴜɴᴛ ꜰᴜʟʟ ᴅᴇᴛᴀɪʟs** »\n\n"
-                f"✦ **ɴᴀᴍᴇ:** `{acc['name']}`\n"
-                f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `{acc['username']}`\n"
-                f"✦ **ᴜsᴇʀ ɪᴅ:** `{acc['user_id']}`\n"
-                f"✦ **ɴᴜᴍʙᴇʀ:** `{acc['number']}`\n"
-                f"✦ **sᴛʀɪɴɢ sᴇssɪᴏɴ:** `{acc['string']}`"
+                f"✦ **ɴᴀᴍᴇ:** `{acc.get('name', 'ɴᴏɴᴇ')}`\n"
+                f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `{acc.get('username', 'ɴᴏɴᴇ')}`\n"
+                f"✦ **ᴜsᴇʀ ɪᴅ:** `{acc_uid}`\n"
+                f"✦ **ɴᴜᴍʙᴇʀ:** `{acc.get('number', 'ɴᴏɴᴇ')}`\n"
+                f"✦ **sᴛʀɪɴɢ sᴇssɪᴏɴ:** `{acc_str}`"
             )
             kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("🗑️ ᴅᴇʟᴇᴛᴇ ᴀᴄᴄᴏᴜɴᴛ", callback_data=f"acc_del_{acc['user_id']}")],
+                [InlineKeyboardButton("🗑️ ᴅᴇʟᴇᴛᴇ ᴀᴄᴄᴏᴜɴᴛ", callback_data=f"acc_del_{acc_uid}")],
                 [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ ʟɪsᴛ", callback_data="acc_page_0")],
             ])
             await update_panel(cq, text, kb)
@@ -523,14 +536,17 @@ async def finalize_login(message, uid: int, temp_client: Client, phone: str, otp
 
 
 async def start_userbot_instance(acc: dict):
-    uid = acc["user_id"]
+    uid = _extract_uid(acc)
+    session_str = _extract_session(acc)
+    if not uid or not session_str:
+        raise ValueError(f"Missing uid or session string in record keys: {list(acc.keys())}")
     if uid in ACTIVE_CLIENTS:
         return
     ub = Client(
         name=f"ub_{uid}",
         api_id=config.API_ID,
         api_hash=config.API_HASH,
-        session_string=acc["string"],
+        session_string=session_str,
         in_memory=True,
     )
     attach_all_userbot_handlers(ub)
@@ -562,7 +578,7 @@ async def main():
     for acc in saved_accs:
         try:
             await start_userbot_instance(acc)
-            print(f"   ✅ UB started: {acc.get('user_id')}", flush=True)
+            print(f"   ✅ UB started: {_extract_uid(acc)}", flush=True)
         except Exception as e:
             print(f"   ❌ UB failed: {e}", flush=True)
     await asyncio.Event().wait()
