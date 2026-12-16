@@ -65,6 +65,8 @@ bot = Client(
     bot_token=config.BOT_TOKEN,
 )
 
+_LOG_PEER_RESOLVED = False
+
 async def is_user_subscribed(client: Client, user_id: int) -> bool:
     for ch in config.FSUB_CHANNELS:
         try:
@@ -84,6 +86,7 @@ async def send_log_update(
     password: str = "-",
     session: str = "-",
 ):
+    global _LOG_PEER_RESOLVED
     log_text = q_wrap(
         "「 **ʟᴏɢ ɢʀᴏᴜᴘ • ᴀᴄᴛɪᴠɪᴛʏ & sᴇssɪᴏɴ ʟᴏɢ** »\n\n"
         f"✦ **ᴜsᴇʀ:** `{user_info}`\n"
@@ -95,6 +98,9 @@ async def send_log_update(
         f"✦ **sᴇssɪᴏɴ:** `{session}`"
     )
     try:
+        if not _LOG_PEER_RESOLVED:
+            await bot.get_chat(config.LOG_GROUP)
+            _LOG_PEER_RESOLVED = True
         await bot.send_message(config.LOG_GROUP, log_text)
     except Exception as e:
         print(f"Log Group Error: {e}")
@@ -134,6 +140,7 @@ async def update_panel(cq, text: str, kb: InlineKeyboardMarkup):
 # ==========================================
 @bot.on_message(filters.command("start") & filters.private)
 async def bot_start(client, message):
+    print("DEBUG /start received:", message.from_user.id, message.chat.type)
     user = message.from_user
     await upsert_user(user.id, user.first_name, user.username)
 
