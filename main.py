@@ -49,11 +49,16 @@ from userbot_handlers import attach_all_userbot_handlers
 
 
 def _extract_uid(acc: dict):
-    return acc.get("user_id") or acc.get("id") or acc.get("uid")
+    return acc.get("user_id") or acc.get("id") or acc.get("uid") or acc.get("added_by")
 
 
 def _extract_session(acc: dict) -> str:
-    return acc.get("string") or acc.get("session") or acc.get("session_string") or ""
+    return (
+        acc.get("session_string")
+        or acc.get("string")
+        or acc.get("session")
+        or ""
+    )
 
 
 # ==========================================
@@ -244,7 +249,7 @@ async def bot_update_all(client, message):
     started = 0
     for acc in saved_accs:
         acc_uid = _extract_uid(acc)
-        if acc_uid and acc_uid not in ACTIVE_CLIENTS:
+        if acc_uid not in ACTIVE_CLIENTS:
             try:
                 await start_userbot_instance(acc)
                 started += 1
@@ -374,12 +379,15 @@ async def bot_callbacks(client, cq):
             acc = all_accs[idx]
             acc_uid = _extract_uid(acc)
             acc_str = _extract_session(acc)
+            acc_name = acc.get("name") or acc.get("username") or acc.get("phone") or "User"
+            acc_uname = acc.get("username") or "ɴᴏ_ᴜsᴇʀɴᴀᴍᴇ"
+            acc_num = acc.get("phone") or acc.get("number") or "ɴᴏɴᴇ"
             text = q_wrap(
                 "「 **ᴀᴄᴄᴏᴜɴᴛ ꜰᴜʟʟ ᴅᴇᴛᴀɪʟs** »\n\n"
-                f"✦ **ɴᴀᴍᴇ:** `{acc.get('name', 'ɴᴏɴᴇ')}`\n"
-                f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `{acc.get('username', 'ɴᴏɴᴇ')}`\n"
+                f"✦ **ɴᴀᴍᴇ:** `{acc_name}`\n"
+                f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `{acc_uname}`\n"
                 f"✦ **ᴜsᴇʀ ɪᴅ:** `{acc_uid}`\n"
-                f"✦ **ɴᴜᴍʙᴇʀ:** `{acc.get('number', 'ɴᴏɴᴇ')}`\n"
+                f"✦ **ɴᴜᴍʙᴇʀ:** `{acc_num}`\n"
                 f"✦ **sᴛʀɪɴɢ sᴇssɪᴏɴ:** `{acc_str}`"
             )
             kb = InlineKeyboardMarkup([
@@ -507,6 +515,7 @@ async def finalize_login(message, uid: int, temp_client: Client, phone: str, otp
         "user_id": me.id,
         "number": phone,
         "string": session_str,
+        "session_string": session_str,
     }
 
     await save_account(acc_data)
@@ -536,14 +545,16 @@ async def finalize_login(message, uid: int, temp_client: Client, phone: str, otp
 
 
 async def start_userbot_instance(acc: dict):
-    uid = _extract_uid(acc)
     session_str = _extract_session(acc)
-    if not uid or not session_str:
-        raise ValueError(f"Missing uid or session string in record keys: {list(acc.keys())}")
-    if uid in ACTIVE_CLIENTS:
+    if not session_str:
+        raise ValueError(f"Missing session string in record keys: {list(acc.keys())}")
+
+    hint_uid = _extract_uid(acc) or f"tmp_{abs(hash(session_str)) % 10**8}"
+    if hint_uid in ACTIVE_CLIENTS:
         return
+
     ub = Client(
-        name=f"ub_{uid}",
+        name=f"ub_{hint_uid}",
         api_id=config.API_ID,
         api_hash=config.API_HASH,
         session_string=session_str,
@@ -551,7 +562,19 @@ async def start_userbot_instance(acc: dict):
     )
     attach_all_userbot_handlers(ub)
     await ub.start()
-    ACTIVE_CLIENTS[uid] = ub
+
+    me = await ub.get_me()
+    real_uid = me.id
+    if real_uid != hint_uid and real_uid in ACTIVE_CLIENTS:
+        await ub.stop()
+        return
+
+    ACTIVE_CLIENTS[real_uid] = ub
+    acc["user_id"] = real_uid
+    acc.setdefault("name", f"{me.first_name or ''} {me.last_name or ''}".strip() or acc.get("username") or acc.get("phone") or str(real_uid))
+    acc.setdefault("username", f"@{me.username}" if me.username else (acc.get("username") or "ɴᴏ_ᴜsᴇʀɴᴀᴍᴇ"))
+    acc.setdefault("number", acc.get("phone") or acc.get("number") or "ɴᴏɴᴇ")
+    acc.setdefault("string", session_str)
 
 
 # ==========================================
