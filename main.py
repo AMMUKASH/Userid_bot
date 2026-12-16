@@ -22,6 +22,7 @@ import config
 from database import (
     ACTIVE_CLIENTS,
     LOGIN_STATES,
+    accounts_col,
     delete_account,
     get_all_accounts,
     save_account,
@@ -438,7 +439,10 @@ async def start_userbot_instance(acc: dict) -> bool:
     print(f"🔍 Checking acc keys: {list(acc.keys())} | uid={raw_uid}", flush=True)
 
     if not raw_uid or not session_str:
-        print("⚠️ Missing uid or session_string", flush=True)
+        doc_id = acc.get("_id")
+        if doc_id:
+            await accounts_col.delete_one({"_id": doc_id})
+            print(f"🗑️ Removed old/incomplete record from MongoDB: _id={doc_id}", flush=True)
         return False
 
     uid = int(raw_uid)
@@ -483,7 +487,8 @@ async def main():
     print(f"5. Accounts count: {len(saved_accs)}", flush=True)
     for acc in saved_accs:
         await start_userbot_instance(acc)
-    print("6. All startup checks done. Waiting...", flush=True)
+    remaining = await get_all_accounts()
+    print(f"6. Clean accounts count: {len(remaining)}. Waiting...", flush=True)
     await asyncio.Event().wait()
 
 
