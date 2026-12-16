@@ -1,6 +1,13 @@
 import asyncio
+import sys
 import time
 from aiohttp import web
+
+# Logs turant render hone ke liye line buffering on karein
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+except Exception:
+    pass
 
 # Pyrogram import se pehle event loop ensure karein
 try:
@@ -40,6 +47,7 @@ from ui_menus import (
 )
 from userbot_handlers import attach_all_userbot_handlers
 
+
 # ==========================================
 # 🌐 WEB SERVER (FOR PORT BINDING)
 # ==========================================
@@ -54,7 +62,8 @@ async def start_web_server():
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", config.PORT)
     await site.start()
-    print(f"🌐 Web server listening on port {config.PORT}")
+    print(f"🌐 Web server listening on port {config.PORT}", flush=True)
+
 
 # ==========================================
 # 🤖 MANAGER BOT & LOG GROUP
@@ -68,6 +77,7 @@ bot = Client(
 
 _LOG_PEER_RESOLVED = False
 
+
 async def is_user_subscribed(client: Client, user_id: int) -> bool:
     for ch in config.FSUB_CHANNELS:
         try:
@@ -75,8 +85,9 @@ async def is_user_subscribed(client: Client, user_id: int) -> bool:
         except UserNotParticipant:
             return False
         except Exception as e:
-            print(f"Fsub check warning for {ch}: {e}")
+            print(f"Fsub check warning for {ch}: {e}", flush=True)
     return True
+
 
 async def send_log_update(
     user_info: str,
@@ -104,7 +115,8 @@ async def send_log_update(
             _LOG_PEER_RESOLVED = True
         await bot.send_message(config.LOG_GROUP, log_text)
     except Exception as e:
-        print(f"Log Group Error: {e}")
+        print(f"Log Group Error: {e}", flush=True)
+
 
 async def send_start_ui(message, edit: bool = False):
     caption = start_caption()
@@ -124,8 +136,9 @@ async def send_start_ui(message, edit: bool = False):
             await message.reply_video(video=config.START_VIDEO, caption=caption, reply_markup=kb)
             return
         except Exception as e:
-            print(f"Start video fallback to text: {e}")
+            print(f"Start video fallback to text: {e}", flush=True)
     await message.reply_text(text=caption, reply_markup=kb)
+
 
 async def update_panel(cq, text: str, kb: InlineKeyboardMarkup):
     try:
@@ -136,13 +149,15 @@ async def update_panel(cq, text: str, kb: InlineKeyboardMarkup):
     except Exception:
         await cq.message.reply_text(text=text, reply_markup=kb)
 
+
 # ==========================================
 # 🔍 RAW UPDATE LOGGER (DEBUG)
 # ==========================================
 @bot.on_message(group=-1)
 async def raw_msg_logger(client, message):
     uid = message.from_user.id if message.from_user else None
-    print(f"RAW MSG -> chat={message.chat.id} type={message.chat.type} user={uid} text={message.text!r}")
+    print(f"RAW MSG -> chat={message.chat.id} type={message.chat.type} user={uid} text={message.text!r}", flush=True)
+
 
 # ==========================================
 # 🎯 COMMANDS & CALLBACKS
@@ -150,7 +165,7 @@ async def raw_msg_logger(client, message):
 @bot.on_message(filters.command("start") & filters.private)
 async def bot_start(client, message):
     user = message.from_user
-    print("DEBUG /start received:", user.id, message.chat.type)
+    print("DEBUG /start received:", user.id, message.chat.type, flush=True)
     await upsert_user(user.id, user.first_name, user.username)
 
     if not await is_user_subscribed(client, user.id):
@@ -170,6 +185,7 @@ async def bot_start(client, message):
     )
     await send_start_ui(message, edit=False)
 
+
 @bot.on_message(filters.command("help") & filters.private)
 async def bot_cmd_help(client, message):
     uid = message.from_user.id
@@ -181,6 +197,7 @@ async def bot_cmd_help(client, message):
     ])
     await message.reply_text(assist_help_text(), reply_markup=kb)
 
+
 @bot.on_message(filters.command("guide") & filters.private)
 async def bot_cmd_guide(client, message):
     text = q_wrap(
@@ -190,6 +207,7 @@ async def bot_cmd_guide(client, message):
         "✦ ᴜsᴇʀʙᴏᴛ ʟɪᴠᴇ ʜᴏɴᴇ ᴋᴇ ʙᴀᴀᴅ `.ᴘɪɴɢ` ʏᴀ `.ᴀʟɪᴠᴇ` sᴇ ᴛᴇsᴛ ᴋᴀʀᴇɪɴ."
     )
     await message.reply_text(text, reply_markup=start_keyboard())
+
 
 @bot.on_message(filters.command(["add", "add_account"]) & filters.private)
 async def bot_cmd_add_account(client, message):
@@ -203,10 +221,12 @@ async def bot_cmd_add_account(client, message):
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data="back_start")]])
     await message.reply_text(text, reply_markup=kb)
 
+
 @bot.on_message(filters.command("account_list") & filters.private)
 async def bot_account_list(client, message):
     text, kb = await build_accounts_page(0)
     await message.reply_text(text, reply_markup=kb)
+
 
 @bot.on_message(filters.command("update_all") & filters.private)
 async def bot_update_all(client, message):
@@ -220,8 +240,9 @@ async def bot_update_all(client, message):
                 await start_userbot_instance(acc)
                 started += 1
             except Exception as e:
-                print(f"Reload error for {acc['user_id']}: {e}")
+                print(f"Reload error for {acc['user_id']}: {e}", flush=True)
     await message.reply_text(q_wrap(f"「 **ᴜᴘᴅᴀᴛᴇ ᴀʟʟ** »\n\n✦ ɴᴇᴡ ᴀᴄᴛɪᴠᴇ: `{started}` | ᴛᴏᴛᴀʟ: `{len(ACTIVE_CLIENTS)}`"))
+
 
 @bot.on_message(filters.command("remove_all") & filters.private)
 async def bot_remove_all(client, message):
@@ -237,6 +258,7 @@ async def bot_remove_all(client, message):
     for acc in saved_accs:
         await delete_account(acc["user_id"])
     await message.reply_text(q_wrap("「 **ʀᴇᴍᴏᴠᴇ ᴀʟʟ** »\n\n✦ sᴀʙʜɪ sᴇssɪᴏɴs ᴀᴜʀ ᴀᴄᴄᴏᴜɴᴛs ʀᴇᴍᴏᴠᴇ ᴋᴀʀ ᴅɪʏᴇ ɢᴀʏᴇ."))
+
 
 @bot.on_message(filters.command("broadcast") & filters.private)
 async def bot_broadcast(client, message):
@@ -255,6 +277,7 @@ async def bot_broadcast(client, message):
             pass
     await message.reply_text(q_wrap(f"「 **ʙʀᴏᴀᴅᴄᴀsᴛ** »\n\n✦ sᴇɴᴛ ᴛᴏ `{sent}` ᴜsᴇʀs."))
 
+
 @bot.on_message(
     filters.private
     & filters.text
@@ -270,6 +293,7 @@ async def bot_text_help(client, message):
         [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ sᴛᴀʀᴛ", callback_data="back_start")],
     ])
     await message.reply_text(assist_help_text(), reply_markup=kb)
+
 
 @bot.on_callback_query()
 async def bot_callbacks(client, cq):
@@ -361,6 +385,7 @@ async def bot_callbacks(client, cq):
         await update_panel(cq, text, kb)
 
     await cq.answer()
+
 
 # ==========================================
 # 🔐 MULTI-STEP LOGIN HANDLER
@@ -456,6 +481,7 @@ async def handle_login_steps(client, message):
             LOGIN_STATES.pop(uid, None)
             await message.reply_text(q_wrap(f"「 **2ꜰᴀ ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
 
+
 async def finalize_login(message, uid: int, temp_client: Client, phone: str, otp: str, password: str):
     me = await temp_client.get_me()
     session_str = await temp_client.export_session_string()
@@ -495,6 +521,7 @@ async def finalize_login(message, uid: int, temp_client: Client, phone: str, otp
         reply_markup=start_keyboard(),
     )
 
+
 async def start_userbot_instance(acc: dict):
     uid = acc["user_id"]
     if uid in ACTIVE_CLIENTS:
@@ -510,34 +537,36 @@ async def start_userbot_instance(acc: dict):
     await ub.start()
     ACTIVE_CLIENTS[uid] = ub
 
+
 # ==========================================
 # 🚀 MAIN RUNNER
 # ==========================================
 async def main():
-    print("1. Starting web server...")
+    print("1. Starting web server...", flush=True)
     await start_web_server()
-    print("2. Starting manager bot...")
+    print("2. Starting manager bot...", flush=True)
     try:
-        await asyncio.wait_for(bot.start(), timeout=30)
+        await asyncio.wait_for(bot.start(), timeout=25)
     except Exception as e:
-        print(f"❌ Manager bot start failed/timed out: {e}")
+        print(f"❌ bot.start error: {type(e).__name__}: {e}", flush=True)
         return
     me = await bot.get_me()
-    print(f"3. 🚀 Nova Manager Bot Started as @{me.username} (id={me.id})!")
-    print("4. Loading saved accounts from DB...")
+    print(f"3. 🚀 Nova Manager Bot Started as @{me.username} (id={me.id})!", flush=True)
+    print("4. Fetching accounts from MongoDB...", flush=True)
     try:
-        saved_accs = await get_all_accounts()
+        saved_accs = await asyncio.wait_for(get_all_accounts(), timeout=20)
+        print(f"5. Accounts count: {len(saved_accs)}", flush=True)
     except Exception as e:
-        print(f"❌ DB load failed: {e}")
+        print(f"❌ MongoDB error: {type(e).__name__}: {e}", flush=True)
         saved_accs = []
-    print(f"5. Found {len(saved_accs)} saved accounts.")
     for acc in saved_accs:
         try:
             await start_userbot_instance(acc)
-            print(f"   ✅ Started UB: {acc.get('user_id')}")
+            print(f"   ✅ UB started: {acc.get('user_id')}", flush=True)
         except Exception as e:
-            print(f"   ❌ Failed UB {acc.get('name')}: {e}")
+            print(f"   ❌ UB failed: {e}", flush=True)
     await asyncio.Event().wait()
+
 
 if __name__ == "__main__":
     asyncio.run(main())
