@@ -136,15 +136,23 @@ async def update_panel(cq, text: str, kb: InlineKeyboardMarkup):
         await cq.message.reply_text(text=text, reply_markup=kb)
 
 # ==========================================
+# 🔍 RAW UPDATE LOGGER (DEBUG)
+# ==========================================
+@bot.on_message(group=-1)
+async def raw_msg_logger(client, message):
+    uid = message.from_user.id if message.from_user else None
+    print(f"RAW MSG -> chat={message.chat.id} type={message.chat.type} user={uid} text={message.text!r}")
+
+# ==========================================
 # 🎯 COMMANDS & CALLBACKS
 # ==========================================
-@bot.on_message(filters.command("start") & filters.private)
+@bot.on_message(filters.command("start"))
 async def bot_start(client, message):
     print("DEBUG /start received:", message.from_user.id, message.chat.type)
     user = message.from_user
     await upsert_user(user.id, user.first_name, user.username)
 
-    if not await is_user_subscribed(client, user.id):
+    if message.chat.type.name == "PRIVATE" and not await is_user_subscribed(client, user.id):
         fsub_text = q_wrap(
             "「 **ꜰᴏʀᴄᴇ sᴜʙsᴄʀɪʙᴇ ʀᴇǫᴜɪʀᴇᴅ** »\n\n"
             "✦ ʙᴏᴛ ᴜsᴇ ᴋᴀʀɴᴇ ᴋᴇ ʟɪʏᴇ ɴɪᴄʜᴇ ᴅɪʏᴇ ɢᴀʏᴇ ᴄʜᴀɴɴᴇʟs ᴊᴏɪɴ ᴋᴀʀᴇɪɴ:\n"
@@ -423,7 +431,8 @@ async def start_userbot_instance(acc: dict):
 async def main():
     await start_web_server()
     await bot.start()
-    print("🚀 Nova Manager Bot Started!")
+    me = await bot.get_me()
+    print(f"🚀 Nova Manager Bot Started as @{me.username} (id={me.id})!")
     saved_accs = await get_all_accounts()
     for acc in saved_accs:
         try:
