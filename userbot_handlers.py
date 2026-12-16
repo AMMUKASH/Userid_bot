@@ -11,6 +11,7 @@ from pyrogram.raw import functions
 from database import ACTIVE_CLIENTS, BOT_SETTINGS, UB_STATE, get_all_accounts
 from ui_menus import q_wrap
 
+
 def attach_all_userbot_handlers(ub: Client):
     # --- 1. USER & UTILITY ---
     @ub.on_message(filters.command("profile", prefixes=".") & filters.me)
