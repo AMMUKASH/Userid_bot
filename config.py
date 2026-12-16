@@ -17,7 +17,6 @@ DB_NAME = os.environ.get("DB_NAME", "nova_bot")
 UPDATE_LINK = os.environ.get("UPDATE_LINK", "https://t.me/NovaBot_Update")
 SUPPORT_LINK = os.environ.get("SUPPORT_LINK", "https://t.me/+C7gu3hgdX3ljNTZh")
 
-# Purane Fsub channels hata kar naye links set kiye gaye hain:
 FSUB_CHANNELS = ["Novas_Store", "Nova_coder", "NovaBot_Update"]
 FSUB_BUTTONS = [
     ("📢 ɴᴏᴠᴀs sᴛᴏʀᴇ", "https://t.me/Novas_Store"),
