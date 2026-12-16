@@ -32,12 +32,14 @@ UB_STATE = {
     "tag_active": False,
 }
 
+
 async def upsert_user(user_id: int, name: str, username: str | None):
     await users_col.update_one(
         {"user_id": user_id},
         {"$set": {"name": name, "username": username}},
         upsert=True,
     )
+
 
 async def save_account(acc_data: dict):
     await accounts_col.update_one(
@@ -46,9 +48,11 @@ async def save_account(acc_data: dict):
         upsert=True,
     )
 
+
 async def get_all_accounts():
     cursor = accounts_col.find({}).sort("_id", 1)
     return await cursor.to_list(length=None)
+
 
 async def delete_account(user_id: int):
     await accounts_col.delete_one({"user_id": user_id})
