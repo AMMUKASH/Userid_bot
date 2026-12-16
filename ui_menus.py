@@ -88,8 +88,10 @@ COMMAND_GUIDES = {
     "restart": ("🔄 .ʀᴇsᴛᴀʀᴛ", "ᴜsᴇʀʙᴏᴛ ʀᴇʟᴏᴀᴅ/ʀᴇsᴛᴀʀᴛ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ʀᴇsᴛᴀʀᴛ`"),
 }
 
+
 def q_wrap(text: str) -> str:
     return f"<blockquote>{text}</blockquote>"
+
 
 def start_caption() -> str:
     return q_wrap(
@@ -101,6 +103,7 @@ def start_caption() -> str:
         "_ɴɪᴄʜᴇ ᴅɪʏᴇ ɢᴀʏᴇ ʙᴜᴛᴛᴏɴs sᴇ ᴍᴇɴᴜ, ᴀssɪsᴛᴀɴᴛ ɢᴜɪᴅᴇ, ᴜᴘᴅᴀᴛᴇ/sᴜᴘᴘᴏʀᴛ ᴀᴜʀ ᴀᴄᴄᴏᴜɴᴛs ᴏᴘᴇɴ ᴋᴀʀᴇɪɴ._"
     )
 
+
 def assist_help_text() -> str:
     return q_wrap(
         "「 **ᴀssɪsᴛᴀɴᴛ ʜᴇʟᴘ ᴍᴇɴᴜ** »\n\n"
@@ -110,6 +113,7 @@ def assist_help_text() -> str:
         "✦ `➕ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ` — ɴᴜᴍʙᴇʀ, ᴏᴛᴘ, 2ꜰᴀ & sᴇssɪᴏɴ\n"
         "✦ `ᴜᴘᴅᴀᴛᴇ & sᴜᴘᴘᴏʀᴛ` — ɴᴏᴠᴀʙᴏᴛ_ᴜᴘᴅᴀᴛᴇ & sᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ"
     )
+
 
 def start_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
@@ -121,12 +125,14 @@ def start_keyboard() -> InlineKeyboardMarkup:
         [InlineKeyboardButton("💬 sᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ", url=config.SUPPORT_LINK)],
     ])
 
+
 def help_keyboard() -> InlineKeyboardMarkup:
     rows = []
     for key, (label, _) in COMMAND_GUIDES.items():
         rows.append([InlineKeyboardButton(label, callback_data=f"guide_{key}")])
     rows.append([InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ sᴛᴀʀᴛ", callback_data="back_start")])
     return InlineKeyboardMarkup(rows)
+
 
 def fsub_keyboard() -> InlineKeyboardMarkup:
     rows = [
@@ -136,6 +142,7 @@ def fsub_keyboard() -> InlineKeyboardMarkup:
     rows.append([InlineKeyboardButton("💬 sᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ", url=config.SUPPORT_LINK)])
     rows.append([InlineKeyboardButton("✅ ᴛʀʏ ᴀɢᴀɪɴ / ᴊᴏɪɴᴇᴅ", callback_data="check_fsub")])
     return InlineKeyboardMarkup(rows)
+
 
 async def build_accounts_page(page: int):
     all_accs = await get_all_accounts()
@@ -162,10 +169,16 @@ async def build_accounts_page(page: int):
     buttons = []
 
     for idx, acc in enumerate(chunk, start=page * per_page + 1):
-        short_str = f"{acc['string'][:8]}...{acc['string'][-6:]}" if len(acc["string"]) > 15 else acc["string"]
-        btn_label = f"👤 {acc['name']} • {acc['username']} • {acc['user_id']} • {acc['number']} • {short_str}"
+        name = acc.get("name") or "Unknown"
+        username = acc.get("username") or "ɴᴏ_ᴜsᴇʀɴᴀᴍᴇ"
+        uid = acc.get("user_id") or acc.get("uid") or "ɴ/ᴀ"
+        number = acc.get("number") or acc.get("phone") or "ɴ/ᴀ"
+        s_str = acc.get("string") or acc.get("session_string") or ""
+        short_str = f"{s_str[:8]}...{s_str[-6:]}" if len(s_str) > 15 else (s_str or "ɴ/ᴀ")
+
+        btn_label = f"👤 {name} • {username} • {uid} • {number} • {short_str}"
         lines.append(
-            f"✦ **{idx}.** `{acc['name']}` | `{acc['username']}` | `{acc['user_id']}` | `{acc['number']}` | `{short_str}`"
+            f"✦ **{idx}.** `{name}` | `{username}` | `{uid}` | `{number}` | `{short_str}`"
         )
         buttons.append([InlineKeyboardButton(btn_label, callback_data=f"acc_detail_{idx - 1}")])
 
