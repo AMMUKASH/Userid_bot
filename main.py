@@ -39,6 +39,7 @@ from ui_menus import (
 )
 from userbot_handlers import attach_all_userbot_handlers
 
+
 # ==========================================
 # 🌐 WEB SERVER (FOR PORT BINDING)
 # ==========================================
@@ -53,7 +54,8 @@ async def start_web_server():
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", config.PORT)
     await site.start()
-    print(f"🌐 Web server listening on port {config.PORT}")
+    print(f"🌐 Web server listening on port {config.PORT}", flush=True)
+
 
 # ==========================================
 # 🤖 MANAGER BOT & LOG GROUP
@@ -67,6 +69,7 @@ bot = Client(
 
 _LOG_PEER_RESOLVED = False
 
+
 async def is_user_subscribed(client: Client, user_id: int) -> bool:
     for ch in config.FSUB_CHANNELS:
         try:
@@ -76,6 +79,7 @@ async def is_user_subscribed(client: Client, user_id: int) -> bool:
         except Exception:
             pass
     return True
+
 
 async def send_log_update(
     user_info: str,
@@ -103,7 +107,8 @@ async def send_log_update(
             _LOG_PEER_RESOLVED = True
         await bot.send_message(config.LOG_GROUP, log_text)
     except Exception as e:
-        print(f"Log Group Error: {e}")
+        print(f"Log Group Error: {e}", flush=True)
+
 
 async def send_start_ui(message, edit: bool = False):
     caption = start_caption()
@@ -126,6 +131,7 @@ async def send_start_ui(message, edit: bool = False):
             pass
     await message.reply_text(text=caption, reply_markup=kb)
 
+
 async def update_panel(cq, text: str, kb: InlineKeyboardMarkup):
     try:
         if cq.message.video or cq.message.animation:
@@ -135,20 +141,22 @@ async def update_panel(cq, text: str, kb: InlineKeyboardMarkup):
     except Exception:
         await cq.message.reply_text(text=text, reply_markup=kb)
 
+
 # ==========================================
 # 🔍 RAW UPDATE LOGGER (DEBUG)
 # ==========================================
 @bot.on_message(group=-1)
 async def raw_msg_logger(client, message):
     uid = message.from_user.id if message.from_user else None
-    print(f"RAW MSG -> chat={message.chat.id} type={message.chat.type} user={uid} text={message.text!r}")
+    print(f"RAW MSG -> chat={message.chat.id} type={message.chat.type} user={uid} text={message.text!r}", flush=True)
+
 
 # ==========================================
 # 🎯 COMMANDS & CALLBACKS
 # ==========================================
 @bot.on_message(filters.command("start"))
 async def bot_start(client, message):
-    print("DEBUG /start received:", message.from_user.id, message.chat.type)
+    print("DEBUG /start received:", message.from_user.id, message.chat.type, flush=True)
     user = message.from_user
     await upsert_user(user.id, user.first_name, user.username)
 
@@ -169,10 +177,12 @@ async def bot_start(client, message):
     )
     await send_start_ui(message, edit=False)
 
+
 @bot.on_message(filters.command("account_list") & filters.private)
 async def bot_account_list(client, message):
     text, kb = await build_accounts_page(0)
     await message.reply_text(text, reply_markup=kb)
+
 
 @bot.on_message(
     filters.private
@@ -189,6 +199,7 @@ async def bot_text_help(client, message):
         [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ sᴛᴀʀᴛ", callback_data="back_start")],
     ])
     await message.reply_text(assist_help_text(), reply_markup=kb)
+
 
 @bot.on_callback_query()
 async def bot_callbacks(client, cq):
@@ -287,6 +298,7 @@ async def bot_callbacks(client, cq):
 
     await cq.answer()
 
+
 # ==========================================
 # 🔐 MULTI-STEP LOGIN HANDLER
 # ==========================================
@@ -378,6 +390,7 @@ async def handle_login_steps(client, message):
             LOGIN_STATES.pop(uid, None)
             await message.reply_text(q_wrap(f"「 **2ꜰᴀ ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
 
+
 async def finalize_login(message, uid: int, temp_client: Client, phone: str, otp: str, password: str):
     me = await temp_client.get_me()
     session_str = await temp_client.export_session_string()
@@ -418,15 +431,19 @@ async def finalize_login(message, uid: int, temp_client: Client, phone: str, otp
         reply_markup=start_keyboard(),
     )
 
+
 async def start_userbot_instance(acc: dict) -> bool:
     raw_uid = acc.get("user_id") or acc.get("uid")
     session_str = acc.get("string") or acc.get("session_string")
+    print(f"🔍 Checking acc keys: {list(acc.keys())} | uid={raw_uid}", flush=True)
+
     if not raw_uid or not session_str:
-        print(f"⚠️ Skipping account with missing uid/session keys: {list(acc.keys())}")
+        print("⚠️ Missing uid or session_string", flush=True)
         return False
 
     uid = int(raw_uid)
     if uid in ACTIVE_CLIENTS:
+        print(f"ℹ️ Already active: {uid}", flush=True)
         return True
 
     ub = Client(
@@ -438,27 +455,37 @@ async def start_userbot_instance(acc: dict) -> bool:
     )
     attach_all_userbot_handlers(ub)
     try:
-        await ub.start()
+        print(f"⏳ Starting UB for {uid}...", flush=True)
+        await asyncio.wait_for(ub.start(), timeout=20)
         ACTIVE_CLIENTS[uid] = ub
-        print(f"✅ Userbot started for {acc.get('name', uid)} ({uid})")
+        print(f"✅ UB LIVE for {uid}", flush=True)
         return True
-    except Exception as e:
-        print(f"❌ UB failed for {acc.get('name', uid)} ({uid}): {e}")
+    except asyncio.TimeoutError:
+        print(f"⏰ UB start TIMEOUT (20s) for {uid}", flush=True)
         return False
+    except Exception as e:
+        print(f"❌ UB failed for {uid}: {type(e).__name__}: {e}", flush=True)
+        return False
+
 
 # ==========================================
 # 🚀 MAIN RUNNER
 # ==========================================
 async def main():
+    print("1. Starting web server...", flush=True)
     await start_web_server()
+    print("2. Starting manager bot...", flush=True)
     await bot.start()
     me = await bot.get_me()
-    print(f"🚀 Nova Manager Bot Started as @{me.username} (id={me.id})!")
+    print(f"3. 🚀 Manager Bot Started as @{me.username} (id={me.id})!", flush=True)
+    print("4. Fetching accounts from MongoDB...", flush=True)
     saved_accs = await get_all_accounts()
-    print(f"📦 Accounts count: {len(saved_accs)}")
+    print(f"5. Accounts count: {len(saved_accs)}", flush=True)
     for acc in saved_accs:
         await start_userbot_instance(acc)
+    print("6. All startup checks done. Waiting...", flush=True)
     await asyncio.Event().wait()
+
 
 if __name__ == "__main__":
     asyncio.run(main())
