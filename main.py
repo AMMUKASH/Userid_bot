@@ -1,6 +1,13 @@
 import asyncio
 import time
 from aiohttp import web
+
+# Python 3.14+ mein Pyrogram import se pehle event loop set karein
+try:
+    asyncio.get_running_loop()
+except RuntimeError:
+    asyncio.set_event_loop(asyncio.new_event_loop())
+
 from pyrogram import Client, filters
 from pyrogram.errors import (
     PasswordHashInvalid,
