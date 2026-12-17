@@ -1,7 +1,7 @@
 <p align="center"> ✨ ᴄᴏᴅᴇʀɴᴏᴠᴀ ᴜꜱᴇʀʙᴏᴛ ᴍᴀɴᴀɢᴇʀ ✨ </p>
 
 <p align="center">
-<img src="https://files.catbox.moe/pnaxj0.mp4" alt="CoderNova Userbot Manager" width="500">
+<img src="https://files.catbox.moe/h0vs64.jpg" alt="CoderNova Userbot Manager" width="500">
 </p>
 
 <p align="center">
