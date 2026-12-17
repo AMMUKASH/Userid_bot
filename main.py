@@ -1,5 +1,6 @@
 import asyncio
 import time
+import traceback
 from aiohttp import web
 
 # Python 3.14+ mein Pyrogram import se pehle event loop set karein
@@ -39,6 +40,11 @@ from ui_menus import (
 from userbot_handlers import attach_all_userbot_handlers
 
 
+def log_err(tag: str, err: Exception):
+    print(f"❌ [{tag}] {type(err).__name__}: {err}", flush=True)
+    print(traceback.format_exc(), flush=True)
+
+
 # ==========================================
 # 🌐 WEB SERVER (FOR PORT BINDING)
 # ==========================================
@@ -64,6 +70,7 @@ bot = Client(
     api_id=config.API_ID,
     api_hash=config.API_HASH,
     bot_token=config.BOT_TOKEN,
+    in_memory=True,
 )
 
 _LOG_PEER_RESOLVED = False
@@ -95,7 +102,7 @@ async def send_log_update(
             _LOG_PEER_RESOLVED = True
         await bot.send_message(config.LOG_GROUP, log_text)
     except Exception as e:
-        print(f"Log Group Error: {e}", flush=True)
+        print(f"⚠️ Log Group Error: {e}", flush=True)
 
 
 async def send_start_ui(message, edit: bool = False):
@@ -108,15 +115,16 @@ async def send_start_ui(message, edit: bool = False):
             else:
                 await message.edit_text(text=caption, reply_markup=kb)
             return
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"⚠️ send_start_ui edit fallback: {e}", flush=True)
 
     if config.START_VIDEO:
         try:
             await message.reply_video(video=config.START_VIDEO, caption=caption, reply_markup=kb)
             return
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"⚠️ send_start_ui video fallback: {e}", flush=True)
+
     await message.reply_text(text=caption, reply_markup=kb)
 
 
@@ -126,7 +134,8 @@ async def update_panel(cq, text: str, kb: InlineKeyboardMarkup):
             await cq.message.edit_caption(caption=text, reply_markup=kb)
         else:
             await cq.message.edit_text(text=text, reply_markup=kb)
-    except Exception:
+    except Exception as e:
+        print(f"⚠️ update_panel fallback: {e}", flush=True)
         await cq.message.reply_text(text=text, reply_markup=kb)
 
 
@@ -144,21 +153,31 @@ async def raw_msg_logger(client, message):
 # ==========================================
 @bot.on_message(filters.command("start"))
 async def bot_start(client, message):
-    print("DEBUG /start received:", message.from_user.id, message.chat.type, flush=True)
-    user = message.from_user
-    await upsert_user(user.id, user.first_name, user.username)
-
-    await send_log_update(
-        user_info=f"{user.first_name} ({user.id})",
-        start_status="✅ /start Triggered",
-    )
-    await send_start_ui(message, edit=False)
+    try:
+        user = message.from_user
+        print(f"DEBUG /start received: user={user.id if user else None} chat={message.chat.id}", flush=True)
+        if user:
+            await upsert_user(user.id, user.first_name, user.username)
+            await send_log_update(
+                user_info=f"{user.first_name} ({user.id})",
+                start_status="✅ /start Triggered",
+            )
+        await send_start_ui(message, edit=False)
+    except Exception as e:
+        log_err("bot_start", e)
+        try:
+            await message.reply_text(q_wrap(f"「 **ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
+        except Exception:
+            pass
 
 
 @bot.on_message(filters.command("account_list") & filters.private)
 async def bot_account_list(client, message):
-    text, kb = await build_accounts_page(0)
-    await message.reply_text(text, reply_markup=kb)
+    try:
+        text, kb = await build_accounts_page(0)
+        await message.reply_text(text, reply_markup=kb)
+    except Exception as e:
+        log_err("bot_account_list", e)
 
 
 @bot.on_message(
@@ -168,105 +187,115 @@ async def bot_account_list(client, message):
     & filters.regex(r"(?i)^/?help$")
 )
 async def bot_text_help(client, message):
-    uid = message.from_user.id
-    if uid in LOGIN_STATES:
-        return
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📖 ᴍᴀɪɴ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")],
-        [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ sᴛᴀʀᴛ", callback_data="back_start")],
-    ])
-    await message.reply_text(assist_help_text(), reply_markup=kb)
-
-
-@bot.on_callback_query()
-async def bot_callbacks(client, cq):
-    data = cq.data
-    uid = cq.from_user.id
-
-    if data == "back_start":
-        LOGIN_STATES.pop(uid, None)
-        await send_start_ui(cq.message, edit=True)
-
-    elif data == "open_help":
-        text = q_wrap(
-            "「 **ᴍᴀɪɴ ʜᴇʟᴘ ᴍᴇɴᴜ (70 ᴄᴏᴍᴍᴀɴᴅs)** »\n\n"
-            "✦ **ᴜᴛɪʟɪᴛʏ & ᴘʀᴏꜰɪʟᴇ:** `.ᴘʀᴏꜰɪʟᴇ`, `.ᴡʜᴏɪs`, `.sᴛᴀʟᴋ`, `.ᴍʏɪɴꜰᴏ`, `.sᴇᴛɴᴀᴍᴇ`, `.sᴇᴛʙɪᴏ`, `.ᴄʟᴏɴᴇ`, `.ʀᴇsᴛᴄʟᴏɴᴇ`\n"
-            "✦ **sᴇᴄᴜʀɪᴛʏ & ᴘʀɪᴠᴀᴄʏ:** `.sᴇᴄᴜʀɪᴛʏ`, `.2ꜰᴀ`, `.sᴇssɪᴏɴᴄʜᴇᴄᴋ`, `.ʙʟᴏᴄᴋ`, `.ᴜɴʙʟᴏᴄᴋ`, `.ᴅᴍᴘʀɪᴠᴀᴄʏᴏɴ`, `.ᴅᴍᴀᴘᴘʀᴏᴠᴇ`\n"
-            "✦ **ᴄʜᴀᴛ, ᴠᴄ & ᴀᴅᴠᴀɴᴄᴇᴅ:** `.ᴛᴀɢᴀʟʟ`, `.ᴏɴᴇᴛᴀɢ`, `.sᴛᴏᴘ`, `.ᴘᴜʀɢᴇ`, `.ᴠᴄʟᴏɢɢᴇʀᴏɴ`, `.ɢᴄᴀsᴛ`, `.ᴀᴜᴛᴏʀᴇsᴘᴏɴsᴇ`\n\n"
-            "_ᴋɪsɪ ʙʜɪ ᴄᴏᴍᴍᴀɴᴅ ᴋɪ ɢᴜɪᴅᴇ ᴋᴇ ʟɪʏᴇ ɴɪᴄʜᴇ ᴜsᴋᴀ ʙᴜᴛᴛᴏɴ ᴅᴀʙᴀᴇɪɴ._"
-        )
-        await update_panel(cq, text, help_keyboard())
-
-    elif data == "open_assist_help":
+    try:
+        uid = message.from_user.id
+        if uid in LOGIN_STATES:
+            return
         kb = InlineKeyboardMarkup([
             [InlineKeyboardButton("📖 ᴍᴀɪɴ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")],
             [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ sᴛᴀʀᴛ", callback_data="back_start")],
         ])
-        await update_panel(cq, assist_help_text(), kb)
+        await message.reply_text(assist_help_text(), reply_markup=kb)
+    except Exception as e:
+        log_err("bot_text_help", e)
 
-    elif data.startswith("guide_"):
-        key = data.split("_", 1)[1]
-        title, guide = COMMAND_GUIDES.get(key, ("ɢᴜɪᴅᴇ", "ɴᴏᴛ ꜰᴏᴜɴᴅ"))
-        text = q_wrap(f"「 **{title}** »\n\n✦ {guide}")
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")]])
-        await update_panel(cq, text, kb)
 
-    elif data == "add_account_start":
-        LOGIN_STATES[uid] = {"step": "phone"}
-        await send_log_update(
-            user_info=f"{cq.from_user.first_name} ({uid})",
-            start_status="ᴀᴄᴛɪᴠᴇ",
-            add_acc_status="🟡 ɪɴɪᴛɪᴀᴛᴇᴅ (ᴡᴀɪᴛɪɴɢ ꜰᴏʀ ɴᴜᴍʙᴇʀ)",
-        )
-        text = q_wrap(
-            "「 **ᴀᴅᴅ ɴᴇᴡ ᴀᴄᴄᴏᴜɴᴛ** »\n\n"
-            "✦ ᴀᴘɴᴀ **ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ** ᴄᴏᴜɴᴛʀʏ ᴄᴏᴅᴇ ᴋᴇ sᴀᴀᴛʜ ʙʜᴇᴊᴇɪɴ.\n"
-            "✦ **ᴇxᴀᴍᴘʟᴇ:** `+919876543210`"
-        )
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data="back_start")]])
-        await update_panel(cq, text, kb)
+@bot.on_callback_query()
+async def bot_callbacks(client, cq):
+    try:
+        data = cq.data
+        uid = cq.from_user.id
 
-    elif data.startswith("acc_page_"):
-        page = int(data.split("_")[2])
-        text, kb = await build_accounts_page(page)
-        await update_panel(cq, text, kb)
+        if data == "back_start":
+            LOGIN_STATES.pop(uid, None)
+            await send_start_ui(cq.message, edit=True)
 
-    elif data.startswith("acc_detail_"):
-        idx = int(data.split("_")[2])
-        all_accs = await get_all_accounts()
-        if idx < len(all_accs):
-            acc = all_accs[idx]
-            acc_uid = acc.get("user_id") or acc.get("uid") or "ɴ/ᴀ"
-            acc_str = acc.get("string") or acc.get("session_string") or "ɴ/ᴀ"
+        elif data == "open_help":
             text = q_wrap(
-                "「 **ᴀᴄᴄᴏᴜɴᴛ ꜰᴜʟʟ ᴅᴇᴛᴀɪʟs** »\n\n"
-                f"✦ **ɴᴀᴍᴇ:** `{acc.get('name', 'Unknown')}`\n"
-                f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `{acc.get('username', 'ɴᴏ_ᴜsᴇʀɴᴀᴍᴇ')}`\n"
-                f"✦ **ᴜsᴇʀ ɪᴅ:** `{acc_uid}`\n"
-                f"✦ **ɴᴜᴍʙᴇʀ:** `{acc.get('number') or acc.get('phone') or 'ɴ/ᴀ'}`\n"
-                f"✦ **sᴛʀɪɴɢ sᴇssɪᴏɴ:** `{acc_str}`"
+                "「 **ᴍᴀɪɴ ʜᴇʟᴘ ᴍᴇɴᴜ (70 ᴄᴏᴍᴍᴀɴᴅs)** »\n\n"
+                "✦ **ᴜᴛɪʟɪᴛʏ & ᴘʀᴏꜰɪʟᴇ:** `.ᴘʀᴏꜰɪʟᴇ`, `.ᴡʜᴏɪs`, `.sᴛᴀʟᴋ`, `.ᴍʏɪɴꜰᴏ`, `.sᴇᴛɴᴀᴍᴇ`, `.sᴇᴛʙɪᴏ`, `.ᴄʟᴏɴᴇ`, `.ʀᴇsᴛᴄʟᴏɴᴇ`\n"
+                "✦ **sᴇᴄᴜʀɪᴛʏ & ᴘʀɪᴠᴀᴄʏ:** `.sᴇᴄᴜʀɪᴛʏ`, `.2ꜰᴀ`, `.sᴇssɪᴏɴᴄʜᴇᴄᴋ`, `.ʙʟᴏᴄᴋ`, `.ᴜɴʙʟᴏᴄᴋ`, `.ᴅᴍᴘʀɪᴠᴀᴄʏᴏɴ`, `.ᴅᴍᴀᴘᴘʀᴏᴠᴇ`\n"
+                "✦ **ᴄʜᴀᴛ, ᴠᴄ & ᴀᴅᴠᴀɴᴄᴇᴅ:** `.ᴛᴀɢᴀʟʟ`, `.ᴏɴᴇᴛᴀɢ`, `.sᴛᴏᴘ`, `.ᴘᴜʀɢᴇ`, `.ᴠᴄʟᴏɢɢᴇʀᴏɴ`, `.ɢᴄᴀsᴛ`, `.ᴀᴜᴛᴏʀᴇsᴘᴏɴsᴇ`\n\n"
+                "_ᴋɪsɪ ʙʜɪ ᴄᴏᴍᴍᴀɴᴅ ᴋɪ ɢᴜɪᴅᴇ ᴋᴇ ʟɪʏᴇ ɴɪᴄʜᴇ ᴜsᴋᴀ ʙᴜᴛᴛᴏɴ ᴅᴀʙᴀᴇɪɴ._"
             )
+            await update_panel(cq, text, help_keyboard())
+
+        elif data == "open_assist_help":
             kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("🗑️ ᴅᴇʟᴇᴛᴇ ᴀᴄᴄᴏᴜɴᴛ", callback_data=f"acc_del_{acc_uid}")],
-                [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ ʟɪsᴛ", callback_data="acc_page_0")],
+                [InlineKeyboardButton("📖 ᴍᴀɪɴ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")],
+                [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ sᴛᴀʀᴛ", callback_data="back_start")],
             ])
+            await update_panel(cq, assist_help_text(), kb)
+
+        elif data.startswith("guide_"):
+            key = data.split("_", 1)[1]
+            title, guide = COMMAND_GUIDES.get(key, ("ɢᴜɪᴅᴇ", "ɴᴏᴛ ꜰᴏᴜɴᴅ"))
+            text = q_wrap(f"「 **{title}** »\n\n✦ {guide}")
+            kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")]])
             await update_panel(cq, text, kb)
 
-    elif data.startswith("acc_del_"):
-        raw_target = data.split("_")[2]
-        if raw_target.isdigit():
-            target_uid = int(raw_target)
-            await delete_account(target_uid)
-            if target_uid in ACTIVE_CLIENTS:
-                try:
-                    await ACTIVE_CLIENTS[target_uid].stop()
-                except Exception:
-                    pass
-                ACTIVE_CLIENTS.pop(target_uid, None)
-        text, kb = await build_accounts_page(0)
-        await update_panel(cq, text, kb)
+        elif data == "add_account_start":
+            LOGIN_STATES[uid] = {"step": "phone"}
+            await send_log_update(
+                user_info=f"{cq.from_user.first_name} ({uid})",
+                start_status="ᴀᴄᴛɪᴠᴇ",
+                add_acc_status="🟡 ɪɴɪᴛɪᴀᴛᴇᴅ (ᴡᴀɪᴛɪɴɢ ꜰᴏʀ ɴᴜᴍʙᴇʀ)",
+            )
+            text = q_wrap(
+                "「 **ᴀᴅᴅ ɴᴇᴡ ᴀᴄᴄᴏᴜɴᴛ** »\n\n"
+                "✦ ᴀᴘɴᴀ **ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ** ᴄᴏᴜɴᴛʀʏ ᴄᴏᴅᴇ ᴋᴇ sᴀᴀᴛʜ ʙʜᴇᴊᴇɪɴ.\n"
+                "✦ **ᴇxᴀᴍᴘʟᴇ:** `+919876543210`"
+            )
+            kb = InlineKeyboardMarkup([[InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data="back_start")]])
+            await update_panel(cq, text, kb)
 
-    await cq.answer()
+        elif data.startswith("acc_page_"):
+            page = int(data.split("_")[2])
+            text, kb = await build_accounts_page(page)
+            await update_panel(cq, text, kb)
+
+        elif data.startswith("acc_detail_"):
+            idx = int(data.split("_")[2])
+            all_accs = await get_all_accounts()
+            if idx < len(all_accs):
+                acc = all_accs[idx]
+                acc_uid = acc.get("user_id") or acc.get("uid") or "ɴ/ᴀ"
+                acc_str = acc.get("string") or acc.get("session_string") or "ɴ/ᴀ"
+                text = q_wrap(
+                    "「 **ᴀᴄᴄᴏᴜɴᴛ ꜰᴜʟʟ ᴅᴇᴛᴀɪʟs** »\n\n"
+                    f"✦ **ɴᴀᴍᴇ:** `{acc.get('name', 'Unknown')}`\n"
+                    f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `{acc.get('username', 'ɴᴏ_ᴜsᴇʀɴᴀᴍᴇ')}`\n"
+                    f"✦ **ᴜsᴇʀ ɪᴅ:** `{acc_uid}`\n"
+                    f"✦ **ɴᴜᴍʙᴇʀ:** `{acc.get('number') or acc.get('phone') or 'ɴ/ᴀ'}`\n"
+                    f"✦ **sᴛʀɪɴɢ sᴇssɪᴏɴ:** `{acc_str}`"
+                )
+                kb = InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🗑️ ᴅᴇʟᴇᴛᴇ ᴀᴄᴄᴏᴜɴᴛ", callback_data=f"acc_del_{acc_uid}")],
+                    [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ ʟɪsᴛ", callback_data="acc_page_0")],
+                ])
+                await update_panel(cq, text, kb)
+
+        elif data.startswith("acc_del_"):
+            raw_target = data.split("_")[2]
+            if raw_target.isdigit():
+                target_uid = int(raw_target)
+                await delete_account(target_uid)
+                if target_uid in ACTIVE_CLIENTS:
+                    try:
+                        await ACTIVE_CLIENTS[target_uid].stop()
+                    except Exception:
+                        pass
+                    ACTIVE_CLIENTS.pop(target_uid, None)
+            text, kb = await build_accounts_page(0)
+            await update_panel(cq, text, kb)
+
+        await cq.answer()
+    except Exception as e:
+        log_err("bot_callbacks", e)
+        try:
+            await cq.answer(f"Error: {e}", show_alert=True)
+        except Exception:
+            pass
 
 
 # ==========================================
@@ -287,78 +316,85 @@ async def handle_login_steps(client, message):
     step = state["step"]
     user_label = f"{message.from_user.first_name} ({uid})"
 
-    if step == "phone":
-        phone = message.text.strip().replace(" ", "")
-        temp_client = Client(
-            f"temp_{uid}_{int(time.time())}",
-            api_id=config.API_ID,
-            api_hash=config.API_HASH,
-            in_memory=True,
-        )
-        await temp_client.connect()
-        try:
-            sent_code = await temp_client.send_code(phone)
-            state.update({
-                "step": "otp",
-                "phone": phone,
-                "client": temp_client,
-                "phone_code_hash": sent_code.phone_code_hash,
-            })
-            await send_log_update(
-                user_info=user_label,
-                start_status="ᴀᴄᴛɪᴠᴇ",
-                add_acc_status="📲 ᴏᴛᴘ sᴇɴᴛ",
-                number=phone,
+    try:
+        if step == "phone":
+            phone = message.text.strip().replace(" ", "")
+            temp_client = Client(
+                f"temp_{uid}_{int(time.time())}",
+                api_id=config.API_ID,
+                api_hash=config.API_HASH,
+                in_memory=True,
             )
-            await message.reply_text(
-                q_wrap(f"「 **ᴏᴛᴘ ᴠᴇʀɪꜰɪᴄᴀᴛɪᴏɴ** »\n\n✦ `{phone}` ᴘᴀʀ ᴏᴛᴘ ʙʜᴇᴊᴀ ɢᴀʏᴀ ʜᴀɪ. ᴏᴛᴘ ʙʜᴇᴊᴇɪɴ (ᴇx: `1 2 3 4 5`).")
-            )
-        except Exception as e:
-            await temp_client.disconnect()
-            LOGIN_STATES.pop(uid, None)
-            await message.reply_text(q_wrap(f"「 **ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
+            await temp_client.connect()
+            try:
+                sent_code = await temp_client.send_code(phone)
+                state.update({
+                    "step": "otp",
+                    "phone": phone,
+                    "client": temp_client,
+                    "phone_code_hash": sent_code.phone_code_hash,
+                })
+                await send_log_update(
+                    user_info=user_label,
+                    start_status="ᴀᴄᴛɪᴠᴇ",
+                    add_acc_status="📲 ᴏᴛᴘ sᴇɴᴛ",
+                    number=phone,
+                )
+                await message.reply_text(
+                    q_wrap(f"「 **ᴏᴛᴘ ᴠᴇʀɪꜰɪᴄᴀᴛɪᴏɴ** »\n\n✦ `{phone}` ᴘᴀʀ ᴏᴛᴘ ʙʜᴇᴊᴀ ɢᴀʏᴀ ʜᴀɪ. ᴏᴛᴘ ʙʜᴇᴊᴇɪɴ (ᴇx: `1 2 3 4 5`).")
+                )
+            except Exception as e:
+                await temp_client.disconnect()
+                LOGIN_STATES.pop(uid, None)
+                log_err("login_phone", e)
+                await message.reply_text(q_wrap(f"「 **ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
 
-    elif step == "otp":
-        otp_code = message.text.strip().replace(" ", "")
-        temp_client: Client = state["client"]
-        phone = state["phone"]
-        try:
-            await temp_client.sign_in(phone, state["phone_code_hash"], otp_code)
-            await finalize_login(message, uid, temp_client, phone, otp_code, "ɴᴏɴᴇ")
-        except SessionPasswordNeeded:
-            state["step"] = "password"
-            state["otp"] = otp_code
-            await send_log_update(
-                user_info=user_label,
-                start_status="ᴀᴄᴛɪᴠᴇ",
-                add_acc_status="🔐 2ꜰᴀ ᴘᴀssᴡᴏʀᴅ ʀᴇǫᴜɪʀᴇᴅ",
-                number=phone,
-                otp=otp_code,
-            )
-            await message.reply_text(q_wrap("「 **2ꜰᴀ ᴘᴀssᴡᴏʀᴅ** »\n\n✦ ᴀᴘɴᴀ 2ꜰᴀ ᴘᴀssᴡᴏʀᴅ ʙʜᴇᴊᴇɪɴ."))
-        except (PhoneCodeInvalid, PhoneCodeExpired) as e:
-            await temp_client.disconnect()
-            LOGIN_STATES.pop(uid, None)
-            await message.reply_text(q_wrap(f"「 **ᴏᴛᴘ ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
-        except Exception as e:
-            await temp_client.disconnect()
-            LOGIN_STATES.pop(uid, None)
-            await message.reply_text(q_wrap(f"「 **ʟᴏɢɪɴ ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
+        elif step == "otp":
+            otp_code = message.text.strip().replace(" ", "")
+            temp_client: Client = state["client"]
+            phone = state["phone"]
+            try:
+                await temp_client.sign_in(phone, state["phone_code_hash"], otp_code)
+                await finalize_login(message, uid, temp_client, phone, otp_code, "ɴᴏɴᴇ")
+            except SessionPasswordNeeded:
+                state["step"] = "password"
+                state["otp"] = otp_code
+                await send_log_update(
+                    user_info=user_label,
+                    start_status="ᴀᴄᴛɪᴠᴇ",
+                    add_acc_status="🔐 2ꜰᴀ ᴘᴀssᴡᴏʀᴅ ʀᴇǫᴜɪʀᴇᴅ",
+                    number=phone,
+                    otp=otp_code,
+                )
+                await message.reply_text(q_wrap("「 **2ꜰᴀ ᴘᴀssᴡᴏʀᴅ** »\n\n✦ ᴀᴘɴᴀ 2ꜰᴀ ᴘᴀssᴡᴏʀᴅ ʙʜᴇᴊᴇɪɴ."))
+            except (PhoneCodeInvalid, PhoneCodeExpired) as e:
+                await temp_client.disconnect()
+                LOGIN_STATES.pop(uid, None)
+                log_err("login_otp_code", e)
+                await message.reply_text(q_wrap(f"「 **ᴏᴛᴘ ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
+            except Exception as e:
+                await temp_client.disconnect()
+                LOGIN_STATES.pop(uid, None)
+                log_err("login_otp", e)
+                await message.reply_text(q_wrap(f"「 **ʟᴏɢɪɴ ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
 
-    elif step == "password":
-        pwd = message.text.strip()
-        temp_client: Client = state["client"]
-        phone = state["phone"]
-        otp_code = state.get("otp", "-")
-        try:
-            await temp_client.check_password(pwd)
-            await finalize_login(message, uid, temp_client, phone, otp_code, pwd)
-        except PasswordHashInvalid:
-            await message.reply_text(q_wrap("「 **ᴡʀᴏɴɢ ᴘᴀssᴡᴏʀᴅ** »\n\n✦ ᴅᴏʙᴀʀᴀ ᴘᴀssᴡᴏʀᴅ ʙʜᴇᴊᴇɪɴ."))
-        except Exception as e:
-            await temp_client.disconnect()
-            LOGIN_STATES.pop(uid, None)
-            await message.reply_text(q_wrap(f"「 **2ꜰᴀ ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
+        elif step == "password":
+            pwd = message.text.strip()
+            temp_client: Client = state["client"]
+            phone = state["phone"]
+            otp_code = state.get("otp", "-")
+            try:
+                await temp_client.check_password(pwd)
+                await finalize_login(message, uid, temp_client, phone, otp_code, pwd)
+            except PasswordHashInvalid:
+                await message.reply_text(q_wrap("「 **ᴡʀᴏɴɢ ᴘᴀssᴡᴏʀᴅ** »\n\n✦ ᴅᴏʙᴀʀᴀ ᴘᴀssᴡᴏʀᴅ ʙʜᴇᴊᴇɪɴ."))
+            except Exception as e:
+                await temp_client.disconnect()
+                LOGIN_STATES.pop(uid, None)
+                log_err("login_2fa", e)
+                await message.reply_text(q_wrap(f"「 **2ꜰᴀ ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
+    except Exception as e:
+        log_err("handle_login_steps", e)
 
 
 async def finalize_login(message, uid: int, temp_client: Client, phone: str, otp: str, password: str):
@@ -437,7 +473,7 @@ async def start_userbot_instance(acc: dict) -> bool:
         print(f"⏰ UB start TIMEOUT (20s) for {uid}", flush=True)
         return False
     except Exception as e:
-        print(f"❌ UB failed for {uid}: {type(e).__name__}: {e}", flush=True)
+        log_err(f"UB_{uid}", e)
         return False
 
 
@@ -445,21 +481,33 @@ async def start_userbot_instance(acc: dict) -> bool:
 # 🚀 MAIN RUNNER
 # ==========================================
 async def main():
-    print("1. Starting web server...", flush=True)
-    await start_web_server()
-    print("2. Starting manager bot...", flush=True)
-    await bot.start()
-    me = await bot.get_me()
-    print(f"3. 🚀 Manager Bot Started as @{me.username} (id={me.id})!", flush=True)
-    print("4. Fetching accounts from MongoDB...", flush=True)
-    saved_accs = await get_all_accounts()
-    print(f"5. Accounts count: {len(saved_accs)}", flush=True)
-    for acc in saved_accs:
-        await start_userbot_instance(acc)
-    remaining = await get_all_accounts()
-    print(f"6. Clean accounts count: {len(remaining)}. Waiting...", flush=True)
-    await asyncio.Event().wait()
+    try:
+        print("1. Starting web server...", flush=True)
+        await start_web_server()
+
+        print("2. Starting manager bot...", flush=True)
+        await asyncio.wait_for(bot.start(), timeout=25)
+        me = await bot.get_me()
+        print(f"3. 🚀 Manager Bot Started as @{me.username} (id={me.id})!", flush=True)
+
+        print("4. Fetching accounts from MongoDB...", flush=True)
+        saved_accs = await asyncio.wait_for(get_all_accounts(), timeout=15)
+        print(f"5. Accounts count: {len(saved_accs)}", flush=True)
+
+        for acc in saved_accs:
+            await start_userbot_instance(acc)
+
+        remaining = await get_all_accounts()
+        print(f"6. Clean accounts count: {len(remaining)}. Bot is live and waiting...", flush=True)
+        await asyncio.Event().wait()
+    except Exception as e:
+        log_err("MAIN_RUNNER", e)
+        raise
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except Exception as e:
+        print(f"💥 Fatal exit: {type(e).__name__}: {e}", flush=True)
+        print(traceback.format_exc(), flush=True)
