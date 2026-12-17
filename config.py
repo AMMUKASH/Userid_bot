@@ -17,6 +17,10 @@ DB_NAME = os.environ.get("DB_NAME", "nova_bot")
 UPDATE_LINK = os.environ.get("UPDATE_LINK", "https://t.me/NovaBot_Update")
 SUPPORT_LINK = os.environ.get("SUPPORT_LINK", "https://t.me/+C7gu3hgdX3ljNTZh")
 
+START_IMG = os.environ.get(
+    "START_IMG",
+    "https://graph.org/file/422440e09d466500f2c93-953253772b0d8d2bfc.jpg",
+)
 START_VIDEO = os.environ.get("START_VIDEO", "https://files.catbox.moe/pnaxj0.mp4")
 ALIVE_IMG = os.environ.get(
     "ALIVE_IMG",
