@@ -4,6 +4,7 @@ import traceback
 from aiohttp import web
 from pyrogram import Client, filters, idle
 from pyrogram.errors import (
+    FloodWait,
     PasswordHashInvalid,
     PhoneCodeExpired,
     PhoneCodeInvalid,
@@ -23,8 +24,8 @@ from database import (
 )
 from ui_menus import (
     COMMAND_GUIDES,
-    assist_help_text,
     build_accounts_page,
+    guide_text,
     help_keyboard,
     q_wrap,
     start_caption,
@@ -172,10 +173,6 @@ def register_bot_handlers(bot: Client):
             await send_start_ui(message, edit=False)
         except Exception as e:
             log_err("bot_start", e)
-            try:
-                await message.reply_text(q_wrap(f"「 **ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
-            except Exception:
-                pass
 
     @bot.on_message(filters.command("account_list") & filters.private)
     async def bot_account_list(client, message):
@@ -184,25 +181,6 @@ def register_bot_handlers(bot: Client):
             await message.reply_text(text, reply_markup=kb)
         except Exception as e:
             log_err("bot_account_list", e)
-
-    @bot.on_message(
-        filters.private
-        & filters.text
-        & ~filters.command(["start", "account_list"])
-        & filters.regex(r"(?i)^/?help$")
-    )
-    async def bot_text_help(client, message):
-        try:
-            uid = message.from_user.id
-            if uid in LOGIN_STATES:
-                return
-            kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("📖 ᴍᴀɪɴ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")],
-                [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ sᴛᴀʀᴛ", callback_data="back_start")],
-            ])
-            await message.reply_text(assist_help_text(), reply_markup=kb)
-        except Exception as e:
-            log_err("bot_text_help", e)
 
     @bot.on_callback_query()
     async def bot_callbacks(client, cq):
@@ -216,26 +194,26 @@ def register_bot_handlers(bot: Client):
 
             elif data == "open_help":
                 text = q_wrap(
-                    "「 **ᴍᴀɪɴ ʜᴇʟᴘ ᴍᴇɴᴜ (70 ᴄᴏᴍᴍᴀɴᴅs)** »\n\n"
-                    "✦ **ᴜᴛɪʟɪᴛʏ & ᴘʀᴏꜰɪʟᴇ:** `.ᴘʀᴏꜰɪʟᴇ`, `.ᴡʜᴏɪs`, `.sᴛᴀʟᴋ`, `.ᴍʏɪɴꜰᴏ`, `.sᴇᴛɴᴀᴍᴇ`, `.sᴇᴛʙɪᴏ`, `.ᴄʟᴏɴᴇ`, `.ʀᴇsᴛᴄʟᴏɴᴇ`\n"
-                    "✦ **sᴇᴄᴜʀɪᴛʏ & ᴘʀɪᴠᴀᴄʏ:** `.sᴇᴄᴜʀɪᴛʏ`, `.2ꜰᴀ`, `.sᴇssɪᴏɴᴄʜᴇᴄᴋ`, `.ʙʟᴏᴄᴋ`, `.ᴜɴʙʟᴏᴄᴋ`, `.ᴅᴍᴘʀɪᴠᴀᴄʏᴏɴ`, `.ᴅᴍᴀᴘᴘʀᴏᴠᴇ`\n"
-                    "✦ **ᴄʜᴀᴛ, ᴠᴄ & ᴀᴅᴠᴀɴᴄᴇᴅ:** `.ᴛᴀɢᴀʟʟ`, `.ᴏɴᴇᴛᴀɢ`, `.sᴛᴏᴘ`, `.ᴘᴜʀɢᴇ`, `.ᴠᴄʟᴏɢɢᴇʀᴏɴ`, `.ɢᴄᴀsᴛ`, `.ᴀᴜᴛᴏʀᴇsᴘᴏɴsᴇ`\n\n"
-                    "_ᴋɪsɪ ʙʜɪ ᴄᴏᴍᴍᴀɴᴅ ᴋɪ ɢᴜɪᴅᴇ ᴋᴇ ʟɪʏᴇ ɴɪᴄʜᴇ ᴜsᴋᴀ ʙᴜᴛᴛᴏɴ ᴅᴀʙᴀᴇɪɴ._"
+                    "「 **ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅs (70)** »\n\n"
+                    "✦ **ᴜsᴇʀʙᴏᴛ ᴍᴇɴᴜ:** ᴀssɪsᴛᴀɴᴛ ɪᴅ sᴇ `.ʜᴇʟᴘ` ʙʜᴇᴊᴇɪɴ.\n"
+                    "✦ **ɢʀᴏᴜᴘ ᴛᴀɢɢɪɴɢ:** `.ᴛᴀɢᴀʟʟ`, `.ᴏɴᴇᴛᴀɢ`, `.sᴛᴏᴘ`\n"
+                    "✦ **ᴘʀᴏꜰɪʟᴇ & ᴘʀɪᴠᴀᴄʏ:** `.ᴘʀᴏꜰɪʟᴇ`, `.ᴄʟᴏɴᴇ`, `.ʀᴇsᴛᴄʟᴏɴᴇ`, `.ᴅᴍᴘʀɪᴠᴀᴄʏᴏɴ`, `.ʙʟᴏᴄᴋ`\n\n"
+                    "_ᴋɪsɪ ʙʜɪ ᴄᴏᴍᴍᴀɴᴅ ᴋɪ ᴅᴇᴛᴀɪʟ ᴋᴇ ʟɪʏᴇ ɴɪᴄʜᴇ ʙᴜᴛᴛᴏɴ ᴅᴀʙᴀᴇɪɴ._"
                 )
                 await update_panel(cq, text, help_keyboard())
 
-            elif data == "open_assist_help":
+            elif data == "open_guide":
                 kb = InlineKeyboardMarkup([
-                    [InlineKeyboardButton("📖 ᴍᴀɪɴ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")],
+                    [InlineKeyboardButton("📖 ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅ", callback_data="open_help")],
                     [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ sᴛᴀʀᴛ", callback_data="back_start")],
                 ])
-                await update_panel(cq, assist_help_text(), kb)
+                await update_panel(cq, guide_text(), kb)
 
             elif data.startswith("guide_"):
                 key = data.split("_", 1)[1]
                 title, guide = COMMAND_GUIDES.get(key, ("ɢᴜɪᴅᴇ", "ɴᴏᴛ ꜰᴏᴜɴᴅ"))
                 text = q_wrap(f"「 **{title}** »\n\n✦ {guide}")
-                kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")]])
+                kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ ʙᴀᴄᴋ ᴛᴏ ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅ", callback_data="open_help")]])
                 await update_panel(cq, text, kb)
 
             elif data == "add_account_start":
@@ -297,16 +275,11 @@ def register_bot_handlers(bot: Client):
             await cq.answer()
         except Exception as e:
             log_err("bot_callbacks", e)
-            try:
-                await cq.answer(f"Error: {e}", show_alert=True)
-            except Exception:
-                pass
 
     @bot.on_message(
         filters.private
         & filters.text
         & ~filters.command(["start", "account_list"])
-        & ~filters.regex(r"(?i)^/?help$")
     )
     async def handle_login_steps(client, message):
         uid = message.from_user.id
@@ -319,7 +292,9 @@ def register_bot_handlers(bot: Client):
 
         try:
             if step == "phone":
-                phone = message.text.strip().replace(" ", "")
+                phone = message.text.strip().replace(" ", "").replace("-", "")
+                if not phone.startswith("+"):
+                    phone = "+" + phone
                 temp_client = Client(
                     f"temp_{uid}_{int(time.time())}",
                     api_id=config.API_ID,
@@ -345,14 +320,19 @@ def register_bot_handlers(bot: Client):
                     await message.reply_text(
                         q_wrap(f"「 **ᴏᴛᴘ ᴠᴇʀɪꜰɪᴄᴀᴛɪᴏɴ** »\n\n✦ `{phone}` ᴘᴀʀ ᴏᴛᴘ ʙʜᴇᴊᴀ ɢᴀʏᴀ ʜᴀɪ. ᴏᴛᴘ ʙʜᴇᴊᴇɪɴ (ᴇx: `1 2 3 4 5`).")
                     )
+                except FloodWait as fw:
+                    await temp_client.disconnect()
+                    LOGIN_STATES.pop(uid, None)
+                    print(f"⚠️ FloodWait {fw.value}s on send_code for {phone}", flush=True)
+                    await message.reply_text(q_wrap(f"「 **ꜰʟᴏᴏᴅ ᴡᴀɪᴛ** »\n\n✦ `{fw.value}` sᴇᴄᴏɴᴅs ʙᴀᴀᴅ ᴛʀʏ ᴋᴀʀᴇɪɴ."))
                 except Exception as e:
                     await temp_client.disconnect()
                     LOGIN_STATES.pop(uid, None)
                     log_err("login_phone", e)
-                    await message.reply_text(q_wrap(f"「 **ᴇʀʀᴏʀ** »\n\n✦ `{e}`"))
+                    await message.reply_text(q_wrap(f"「 **ᴏᴛᴘ ɴᴀʜɪ ɢᴀʏᴀ** »\n\n✦ `{type(e).__name__}: {e}`"))
 
             elif step == "otp":
-                otp_code = message.text.strip().replace(" ", "")
+                otp_code = message.text.strip().replace(" ", "").replace("-", "")
                 temp_client: Client = state["client"]
                 phone = state["phone"]
                 try:
