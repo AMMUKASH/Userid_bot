@@ -14,7 +14,6 @@ from pyrogram.errors import (
     PhoneCodeExpired,
     PhoneCodeInvalid,
     SessionPasswordNeeded,
-    UserNotParticipant,
 )
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -32,7 +31,6 @@ from ui_menus import (
     COMMAND_GUIDES,
     assist_help_text,
     build_accounts_page,
-    fsub_keyboard,
     help_keyboard,
     q_wrap,
     start_caption,
@@ -69,17 +67,6 @@ bot = Client(
 )
 
 _LOG_PEER_RESOLVED = False
-
-
-async def is_user_subscribed(client: Client, user_id: int) -> bool:
-    for ch in config.FSUB_CHANNELS:
-        try:
-            await client.get_chat_member(ch, user_id)
-        except UserNotParticipant:
-            return False
-        except Exception:
-            pass
-    return True
 
 
 async def send_log_update(
@@ -161,17 +148,6 @@ async def bot_start(client, message):
     user = message.from_user
     await upsert_user(user.id, user.first_name, user.username)
 
-    if message.chat.type.name == "PRIVATE" and not await is_user_subscribed(client, user.id):
-        fsub_text = q_wrap(
-            "「 **ꜰᴏʀᴄᴇ sᴜʙsᴄʀɪʙᴇ ʀᴇǫᴜɪʀᴇᴅ** »\n\n"
-            "✦ ʙᴏᴛ ᴜsᴇ ᴋᴀʀɴᴇ ᴋᴇ ʟɪʏᴇ ɴɪᴄʜᴇ ᴅɪʏᴇ ɢᴀʏᴇ ᴄʜᴀɴɴᴇʟs ᴊᴏɪɴ ᴋᴀʀᴇɪɴ:\n"
-            "• `ɴᴏᴠᴀs_sᴛᴏʀᴇ`\n"
-            "• `ɴᴏᴠᴀ_ᴄᴏᴅᴇʀ`\n"
-            "• `ɴᴏᴠᴀʙᴏᴛ_ᴜᴘᴅᴀᴛᴇ`\n\n"
-            "_ᴊᴏɪɴ ᴋᴀʀɴᴇ ᴋᴇ ʙᴀᴀᴅ `✅ ᴛʀʏ ᴀɢᴀɪɴ / ᴊᴏɪɴᴇᴅ` ᴅᴀʙᴀᴇɪɴ._"
-        )
-        return await message.reply_text(fsub_text, reply_markup=fsub_keyboard())
-
     await send_log_update(
         user_info=f"{user.first_name} ({user.id})",
         start_status="✅ /start Triggered",
@@ -206,13 +182,6 @@ async def bot_text_help(client, message):
 async def bot_callbacks(client, cq):
     data = cq.data
     uid = cq.from_user.id
-
-    if data == "check_fsub":
-        if await is_user_subscribed(client, uid):
-            await send_start_ui(cq.message, edit=True)
-        else:
-            await cq.answer("❌ ᴘᴇʜʟᴇ sᴀʙʜɪ ꜰsᴜʙ ᴄʜᴀɴɴᴇʟs ᴊᴏɪɴ ᴋᴀʀᴇɪɴ!", show_alert=True)
-        return
 
     if data == "back_start":
         LOGIN_STATES.pop(uid, None)
