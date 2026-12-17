@@ -9,7 +9,7 @@ try:
 except RuntimeError:
     asyncio.set_event_loop(asyncio.new_event_loop())
 
-from pyrogram import Client, filters
+from pyrogram import Client, filters, idle
 from pyrogram.errors import (
     PasswordHashInvalid,
     PhoneCodeExpired,
@@ -499,7 +499,7 @@ async def main():
 
         remaining = await get_all_accounts()
         print(f"6. Clean accounts count: {len(remaining)}. Bot is live and waiting...", flush=True)
-        await asyncio.Event().wait()
+        await idle()
     except Exception as e:
         log_err("MAIN_RUNNER", e)
         raise
