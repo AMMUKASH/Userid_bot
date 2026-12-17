@@ -100,29 +100,50 @@ def start_caption() -> str:
         f"✦ **ᴏᴡɴᴇʀ:** `{config.OWNER_USERNAME}`\n"
         "✦ **ᴄᴏᴍᴍᴀɴᴅs:** 70 ᴜsᴇʀʙᴏᴛ ᴄᴏᴍᴍᴀɴᴅs\n"
         "✦ **ᴍᴜʟᴛɪ-ᴀᴄᴄᴏᴜɴᴛ:** ᴘᴀɢɪɴᴀᴛᴇᴅ sᴜᴘᴘᴏʀᴛ (5/ᴘᴀɢᴇ)\n\n"
-        "_ɴɪᴄʜᴇ ᴅɪʏᴇ ɢᴀʏᴇ ʙᴜᴛᴛᴏɴs sᴇ ᴍᴇɴᴜ, ᴀssɪsᴛᴀɴᴛ ɢᴜɪᴅᴇ, ᴜᴘᴅᴀᴛᴇ/sᴜᴘᴘᴏʀᴛ ᴀᴜʀ ᴀᴄᴄᴏᴜɴᴛs ᴏᴘᴇɴ ᴋᴀʀᴇɪɴ._"
+        "_ɴɪᴄʜᴇ ᴅɪʏᴇ ɢᴀʏᴇ ʙᴜᴛᴛᴏɴs sᴇ ᴀᴄᴄᴏᴜɴᴛ, ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅ, ᴜᴘᴅᴀᴛᴇ/sᴜᴘᴘᴏʀᴛ ᴀᴜʀ ɢᴜɪᴅᴇ ᴏᴘᴇɴ ᴋᴀʀᴇɪɴ._"
     )
 
 
-def assist_help_text() -> str:
+def guide_text() -> str:
     return q_wrap(
-        "「 **ᴀssɪsᴛᴀɴᴛ ʜᴇʟᴘ ᴍᴇɴᴜ** »\n\n"
-        "✦ `/sᴛᴀʀᴛ` ʏᴀ `sᴛᴀʀᴛ` — ʙᴏᴛ ᴍᴀɪɴ ᴘᴀɴᴇʟ ᴋʜᴏʟᴇɪɴ\n"
-        "✦ `/ʜᴇʟᴘ` ʏᴀ `ʜᴇʟᴘ` — ᴀssɪsᴛᴀɴᴛ ʜᴇʟᴘ ᴍᴇɴᴜ (ǫᴜᴏᴛᴇs ᴍᴇɪɴ)\n"
-        "✦ `/ᴀᴄᴄᴏᴜɴᴛ_ʟɪsᴛ` — ᴀᴄᴄᴏᴜɴᴛs ʟɪsᴛ (5 ᴘᴇʀ ᴘᴀɢᴇ + ɴᴇxᴛ/ᴘʀᴇᴠ)\n"
-        "✦ `➕ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ` — ɴᴜᴍʙᴇʀ, ᴏᴛᴘ, 2ꜰᴀ & sᴇssɪᴏɴ\n"
-        "✦ `ᴜᴘᴅᴀᴛᴇ & sᴜᴘᴘᴏʀᴛ` — ɴᴏᴠᴀʙᴏᴛ_ᴜᴘᴅᴀᴛᴇ & sᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ"
+        "「 **ʜᴏᴡ ᴛᴏ ʜᴏsᴛ & ᴜsᴇ ɢᴜɪᴅᴇ** »\n\n"
+        "✦ `➕ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ` ᴅᴀʙᴀᴇɪɴ ᴀᴜʀ ᴘʜᴏɴᴇ + ᴏᴛᴘ + 2ꜰᴀ ᴅᴀᴀʟᴇɪɴ.\n"
+        "✦ ᴀᴄᴄᴏᴜɴᴛ ʟɪᴠᴇ ʜᴏɴᴇ ᴋᴇ ʙᴀᴀᴅ **ᴀssɪsᴛᴀɴᴛ ɪᴅ** sᴇ `.ʜᴇʟᴘ` ʙʜᴇᴊᴇɪɴ.\n"
+        "✦ ɢʀᴏᴜᴘ ᴍᴇɪɴ `.ᴛᴀɢᴀʟʟ`, `.ᴏɴᴇᴛᴀɢ` ᴀᴜʀ `.sᴛᴏᴘ` ᴜsᴇ ᴋᴀʀᴇɪɴ.\n"
+        "✦ `/ᴀᴄᴄᴏᴜɴᴛ_ʟɪsᴛ` sᴇ sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs ᴅᴇᴋʜᴇɪɴ."
+    )
+
+
+def userbot_full_help_text() -> str:
+    return q_wrap(
+        "「 **ᴜsᴇʀʙᴏᴛ ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅs (70)** »\n\n"
+        "✦ **ᴛᴀɢɢɪɴɢ:** `.ᴛᴀɢᴀʟʟ [ᴍsɢ]`, `.ᴏɴᴇᴛᴀɢ [ᴍsɢ]`, `.sᴛᴏᴘ`\n"
+        "✦ **ᴘʀᴏꜰɪʟᴇ & ɪɴꜰᴏ:** `.ᴘʀᴏꜰɪʟᴇ`, `.ᴡʜᴏɪs`, `.sᴛᴀʟᴋ`, `.ʜɪsᴛᴏʀʏ`, `.ᴍʏɪᴅ`, `.ᴍʏɪɴꜰᴏ`, `.ɪɴꜰᴏ`, `.sᴇᴛɴᴀᴍᴇ`, `.sᴇᴛʙɪᴏ`, `.sᴇᴛᴘɪᴄ`, `.ᴅᴇʟᴘɪᴄ`, `.ᴜsᴇʀɴᴀᴍᴇ`, `.ᴄʟᴏɴᴇ`, `.ʀᴇsᴛᴄʟᴏɴᴇ`, `.ᴘʀᴇᴍɪᴜᴍᴏɴ`, `.ᴘʀᴇᴍɪᴜᴍᴏꜰꜰ`\n"
+        "✦ **sᴇᴄᴜʀɪᴛʏ & ᴘʀɪᴠᴀᴄʏ:** `.sᴇᴄᴜʀɪᴛʏ`, `.2ꜰᴀ`, `.sᴇssɪᴏɴᴄʜᴇᴄᴋ`, `.ʟᴏɢɪɴᴀʟᴇʀᴛ`, `.ᴀɴᴛɪsᴘᴀᴍ`, `.ᴀɴᴛɪꜰᴏʀᴡᴀʀᴅ`, `.ʙʟᴏᴄᴋʟɪsᴛ`, `.sᴀꜰᴇᴍᴏᴅᴇ`, `.ᴘʀɪᴠᴀᴄʏᴄʜᴇᴄᴋ`, `.ʙʟᴏᴄᴋ`, `.ᴜɴʙʟᴏᴄᴋ`, `.ʙʟᴏᴄᴋᴇᴅ`, `.ᴄʟᴇᴀʀʙʟᴏᴄᴋᴇᴅ`, `.sᴇssɪᴏɴs`, `.ᴘʀɪᴠᴀᴄʏ`, `.ᴅᴍᴘʀɪᴠᴀᴄʏᴏɴ`, `.ᴅᴍᴘʀɪᴠᴀᴄʏᴏꜰꜰ`, `.ᴅᴍᴀᴘᴘʀᴏᴠᴇ`, `.ᴅᴍᴜɴᴀᴘᴘʀᴏᴠᴇ`\n"
+        "✦ **ᴄʜᴀᴛ & ᴠᴄ:** `.sᴀᴠᴇ`, `.ᴅᴇʟ`, `.ᴇᴅɪᴛ`, `.ᴘɪɴ`, `.ᴜɴᴘɪɴ`, `.ᴘᴜʀɢᴇ`, `.ᴠᴄʟᴏɢɢᴇʀᴏɴ`, `.ᴠᴄʟᴏɢɢᴇʀᴏꜰꜰ`\n"
+        "✦ **ꜰᴜɴ & ᴜᴛɪʟɪᴛʏ:** `.ᴇᴍᴏᴊɪꜰʏ`, `.ꜰᴏɴᴛʟɪsᴛ`, `.ǫʀ`, `.ᴛʀᴀɴsʟᴀᴛᴇ`, `.ꜰᴏɴᴛ`, `.ᴀꜰᴋ`, `.ᴀꜰᴋsᴛᴀᴛs`, `.ᴄᴀʟᴄ`, `.ᴛɪᴍᴇ`, `.ᴡᴇᴀᴛʜᴇʀ`, `.ɪᴅ`, `.ᴊsᴏɴ`, `.ᴘɪɴɢ`, `.ᴀʟɪᴠᴇ`\n"
+        "✦ **ᴀᴜᴛᴏᴍᴀᴛɪᴏɴ & ᴀᴅᴠ:** `.ᴀᴜᴛᴏʀᴇsᴘᴏɴsᴇ`, `.ᴀᴜᴛᴏʀᴇᴘʟʏ`, `.ᴀᴜᴛᴏsᴇᴇɴ`, `.ɴɪɢʜᴛᴍᴏᴅᴇ`, `.ɢᴄᴀsᴛ`, `.ʙᴀᴄᴋᴜᴘ`, `.ʀᴇsᴛᴀʀᴛ`"
     )
 
 
 def start_keyboard() -> InlineKeyboardMarkup:
+    owner_url = f"https://t.me/{config.OWNER_USERNAME.lstrip('@')}"
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📖 ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_help")],
-        [InlineKeyboardButton("🤖 ᴀssɪsᴛᴀɴᴛ ʜᴇʟᴘ ᴍᴇɴᴜ", callback_data="open_assist_help")],
-        [InlineKeyboardButton("➕ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ", callback_data="add_account_start")],
-        [InlineKeyboardButton("📋 /ᴀᴄᴄᴏᴜɴᴛ_ʟɪsᴛ", callback_data="acc_page_0")],
-        [InlineKeyboardButton("🚀 ᴜᴘᴅᴀᴛᴇ ᴄʜᴀɴɴᴇʟ", url=config.UPDATE_LINK)],
-        [InlineKeyboardButton("💬 sᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ", url=config.SUPPORT_LINK)],
+        [
+            InlineKeyboardButton("➕ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ", callback_data="add_account_start"),
+            InlineKeyboardButton("👑 ᴏᴡɴᴇʀ", url=owner_url),
+        ],
+        [
+            InlineKeyboardButton("📖 ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅ", callback_data="open_help"),
+        ],
+        [
+            InlineKeyboardButton("🚀 ᴜᴘᴅᴀᴛᴇ", url=config.UPDATE_LINK),
+            InlineKeyboardButton("💬 sᴜᴘᴘᴏʀᴛ", url=config.SUPPORT_LINK),
+        ],
+        [
+            InlineKeyboardButton("👑 ᴏᴡɴᴇʀ", url=owner_url),
+            InlineKeyboardButton("📘 ɢᴜɪᴅᴇ", callback_data="open_guide"),
+        ],
     ])
 
 
