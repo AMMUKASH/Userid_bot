@@ -1,7 +1,7 @@
 from motor.motor_asyncio import AsyncIOMotorClient
 import config
 
-mongo_client = AsyncIOMotorClient(config.MONGO_URL)
+mongo_client = AsyncIOMotorClient(config.MONGO_URL, serverSelectionTimeoutMS=10000)
 db = mongo_client[config.DB_NAME]
 
 accounts_col = db["accounts"]
