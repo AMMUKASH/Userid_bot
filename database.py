@@ -56,3 +56,7 @@ async def get_all_accounts():
 
 async def delete_account(user_id: int):
     await accounts_col.delete_one({"user_id": user_id})
+
+
+async def delete_all_accounts():
+    await accounts_col.delete_many({})
