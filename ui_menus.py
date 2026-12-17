@@ -134,16 +134,6 @@ def help_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def fsub_keyboard() -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(label, url=url)]
-        for label, url in config.FSUB_BUTTONS
-    ]
-    rows.append([InlineKeyboardButton("💬 sᴜᴘᴘᴏʀᴛ ɢʀᴏᴜᴘ", url=config.SUPPORT_LINK)])
-    rows.append([InlineKeyboardButton("✅ ᴛʀʏ ᴀɢᴀɪɴ / ᴊᴏɪɴᴇᴅ", callback_data="check_fsub")])
-    return InlineKeyboardMarkup(rows)
-
-
 async def build_accounts_page(page: int):
     all_accs = await get_all_accounts()
     per_page = 5
