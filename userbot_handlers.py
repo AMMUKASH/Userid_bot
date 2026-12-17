@@ -10,7 +10,7 @@ from pyrogram import Client, filters
 from pyrogram.raw import functions
 
 from database import ACTIVE_CLIENTS, BOT_SETTINGS, UB_STATE, get_all_accounts
-from ui_menus import q_wrap
+from ui_menus import q_wrap, userbot_full_help_text
 
 
 def log_ub_error(cmd_name: str, err: Exception):
@@ -19,6 +19,14 @@ def log_ub_error(cmd_name: str, err: Exception):
 
 
 def attach_all_userbot_handlers(ub: Client):
+    # --- ASSISTANT / USERBOT .HELP MENU ---
+    @ub.on_message(filters.command("help", prefixes=".") & filters.me)
+    async def ub_help_menu(client, message):
+        try:
+            await message.edit_text(userbot_full_help_text())
+        except Exception as e:
+            log_ub_error("ub_help", e)
+
     # --- 1. USER & UTILITY ---
     @ub.on_message(filters.command("profile", prefixes=".") & filters.me)
     async def cmd_profile(client, message):
@@ -556,16 +564,17 @@ def attach_all_userbot_handlers(ub: Client):
         except Exception as e:
             log_ub_error("purge", e)
 
-    @ub.on_message(filters.command("tagall", prefixes=".") & filters.me)
+    @ub.on_message(filters.command("tagall", prefixes=".") & filters.me & filters.group)
     async def cn_tagall(client, message):
         try:
             UB_STATE["tag_active"] = True
             msg_txt = " ".join(message.command[1:]) or "ʜᴇʟʟᴏ"
+            await message.delete()
             mentions = []
-            async for member in client.get_chat_members(message.chat.id, limit=30):
+            async for member in client.get_chat_members(message.chat.id, limit=50):
                 if not UB_STATE["tag_active"]:
                     break
-                if member.user and not member.user.is_bot:
+                if member.user and not member.user.is_bot and not member.user.is_deleted:
                     mentions.append(member.user.mention)
                 if len(mentions) == 5:
                     await client.send_message(message.chat.id, f"{msg_txt}\n" + " ".join(mentions))
@@ -578,15 +587,21 @@ def attach_all_userbot_handlers(ub: Client):
             UB_STATE["tag_active"] = False
             log_ub_error("tagall", e)
 
-    @ub.on_message(filters.command("onetag", prefixes=".") & filters.me)
+    @ub.on_message(filters.command("onetag", prefixes=".") & filters.me & filters.group)
     async def cn_onetag(client, message):
         try:
+            UB_STATE["tag_active"] = True
             msg_txt = " ".join(message.command[1:]) or "ʜᴇʏ"
-            async for member in client.get_chat_members(message.chat.id, limit=15):
-                if member.user and not member.user.is_bot:
+            await message.delete()
+            async for member in client.get_chat_members(message.chat.id, limit=25):
+                if not UB_STATE["tag_active"]:
+                    break
+                if member.user and not member.user.is_bot and not member.user.is_deleted:
                     await client.send_message(message.chat.id, f"{msg_txt} {member.user.mention}")
                     await asyncio.sleep(2.0)
+            UB_STATE["tag_active"] = False
         except Exception as e:
+            UB_STATE["tag_active"] = False
             log_ub_error("onetag", e)
 
     @ub.on_message(filters.command("vcloggeron", prefixes=".") & filters.me)
