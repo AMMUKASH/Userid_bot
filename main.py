@@ -4,11 +4,15 @@ import traceback
 from aiohttp import web
 from pyrogram import Client, filters, idle
 from pyrogram.errors import (
+    AuthKeyUnregistered,
     FloodWait,
     PasswordHashInvalid,
     PhoneCodeExpired,
     PhoneCodeInvalid,
     SessionPasswordNeeded,
+    SessionRevoked,
+    UserDeactivated,
+    UserDeactivatedBan,
     UserNotParticipant,
 )
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -21,6 +25,7 @@ from database import (
     delete_account,
     delete_all_accounts,
     get_all_accounts,
+    mark_account_invalid,
     save_account,
     upsert_user,
 )
@@ -37,6 +42,13 @@ from ui_menus import (
     start_keyboard,
 )
 from userbot_handlers import attach_all_userbot_handlers
+
+DEAD_SESSION_ERRORS = (
+    AuthKeyUnregistered,
+    SessionRevoked,
+    UserDeactivated,
+    UserDeactivatedBan,
+)
 
 
 def log_err(tag: str, err: BaseException):
@@ -135,6 +147,40 @@ async def update_panel(cq, text: str, kb: InlineKeyboardMarkup):
         await cq.message.reply_text(text=text, reply_markup=kb)
 
 
+async def start_userbot_safe(acc: dict, start_fn, mark_invalid_fn=None):
+    uid = acc.get("user_id") or acc.get("uid") or acc.get("_id")
+    try:
+        return await start_fn(acc)
+    except DEAD_SESSION_ERRORS as e:
+        reason = type(e).__name__
+        print(f"⚠️ [DEAD SESSION] uid={uid} skipped ({reason})", flush=True)
+        if mark_invalid_fn and acc.get("_id") is not None:
+            try:
+                await mark_invalid_fn(acc["_id"], reason)
+            except Exception as db_err:
+                print(f"❌ [DB MARK FAILED] uid={uid}: {db_err}", flush=True)
+        return None
+    except Exception as e:
+        print(f"❌ [UB START ERR] uid={uid}: {type(e).__name__}: {e}", flush=True)
+        return None
+
+
+async def _boot_pyrogram_userbot(acc: dict, uid: int, session_str: str) -> Client:
+    ub = Client(
+        name=f"ub_{uid}",
+        api_id=config.API_ID,
+        api_hash=config.API_HASH,
+        session_string=session_str,
+        in_memory=True,
+    )
+    attach_all_userbot_handlers(ub)
+    print(f"⏳ Starting UB for {uid}...", flush=True)
+    await asyncio.wait_for(ub.start(), timeout=20)
+    ACTIVE_CLIENTS[uid] = ub
+    print(f"✅ UB LIVE for {uid}", flush=True)
+    return ub
+
+
 async def start_userbot_instance(acc: dict, force_restart: bool = False) -> bool:
     raw_uid = acc.get("user_id") or acc.get("uid")
     session_str = acc.get("string") or acc.get("session_string")
@@ -142,7 +188,7 @@ async def start_userbot_instance(acc: dict, force_restart: bool = False) -> bool
 
     if not raw_uid or not session_str:
         doc_id = acc.get("_id")
-        if doc_id:
+        if doc_id and acc.get("status") != "invalid_session":
             await accounts_col.delete_one({"_id": doc_id})
             print(f"🗑️ Removed old/incomplete record from MongoDB: _id={doc_id}", flush=True)
         return False
@@ -158,20 +204,13 @@ async def start_userbot_instance(acc: dict, force_restart: bool = False) -> bool
             pass
         ACTIVE_CLIENTS.pop(uid, None)
 
-    ub = Client(
-        name=f"ub_{uid}",
-        api_id=config.API_ID,
-        api_hash=config.API_HASH,
-        session_string=session_str,
-        in_memory=True,
-    )
-    attach_all_userbot_handlers(ub)
     try:
-        print(f"⏳ Starting UB for {uid}...", flush=True)
-        await asyncio.wait_for(ub.start(), timeout=20)
-        ACTIVE_CLIENTS[uid] = ub
-        print(f"✅ UB LIVE for {uid}", flush=True)
-        return True
+        client = await start_userbot_safe(
+            acc,
+            lambda _acc: _boot_pyrogram_userbot(_acc, uid, session_str),
+            mark_invalid_fn=mark_account_invalid,
+        )
+        return client is not None
     except asyncio.TimeoutError:
         print(f"⏰ UB start TIMEOUT (20s) for {uid}", flush=True)
         return False
@@ -453,6 +492,7 @@ def register_bot_handlers(bot: Client):
                         "number": f"+{me.phone_number}" if me.phone_number else "ɴ/ᴀ",
                         "password": state.get("password", "ɴᴏɴᴇ"),
                         "string": session_str,
+                        "status": "active",
                     }
                     await save_account(acc_data)
                     started = await start_userbot_instance(acc_data, force_restart=True)
@@ -580,6 +620,7 @@ async def finalize_login(bot: Client, message, uid: int, temp_client: Client, ph
         "number": phone,
         "password": password,
         "string": session_str,
+        "status": "active",
     }
 
     await save_account(acc_data)
