@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import random
 import time
 import traceback
 from io import BytesIO
@@ -7,15 +8,103 @@ from io import BytesIO
 import qrcode
 from deep_translator import GoogleTranslator
 from pyrogram import Client, filters
+from pyrogram.errors import FloodWait
 from pyrogram.raw import functions
 
 from database import ACTIVE_CLIENTS, BOT_SETTINGS, UB_STATE, get_all_accounts
 from ui_menus import q_wrap, userbot_full_help_text
 
+SMALL_CAPS_MAP = str.maketrans(
+    "abcdefghijklmnopqrstuvwxyz",
+    "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ",
+)
+
+ONETAG_CHATS = [
+    "hii", "hello", "hey", "yo", "kya haal hai?", "kaise ho?", "kaisi ho?",
+    "kidhar ho aajkal?", "online aao", "kya chal raha hai?", "sunao bhai",
+    "miss kiya tumhe", "kya scene hai?", "khana kha liya?", "chai pi kya?",
+    "coffee chahiye?", "so rahe ho kya?", "jag rahe ho?", "aaj kya plan hai?",
+    "group me aao", "kahan gayab ho?", "mast ho?", "sab badhiya?",
+    "reply do na", "seen karke bhag gaye?", "kya baat hai?", "naraz ho kya?",
+    "bhool gaye kya?", "yaad aayi meri?", "hello ji", "namaste",
+    "adaab", "kya kar rahe ho?", "padhai ho gayi?", "kaam khatam?",
+    "bore ho rahe ho?", "kuch naya sunao", "gm", "good morning",
+    "good afternoon", "good evening", "good night", "kya halchal?",
+    "oye suno", "bhai idhar aa", "yahan kya chal raha?", "tumhara naam kya tha?",
+    "dp mast hai", "bio badhiya hai", "active raho thoda", "vc me aao",
+    "mic on karo", "song sunaoge?", "kya news hai?", "aaj ka mood kaisa hai?",
+    "late ho gaye", "jaldi aao", "ping", "yo yo", "kya chal rha bhai",
+]
+
+ONETAG_TEMPLATES = [
+    "{mention} {msg}",
+    "{msg} {mention}",
+    "{mention} — {msg}",
+    "ᴏʏᴇ {mention}, {msg}",
+    "{mention} ꜱᴜɴᴏ, {msg}",
+    "{msg} ɴᴀ {mention}?",
+]
+
+
+def to_small_caps(text: str) -> str:
+    return (text or "").lower().translate(SMALL_CAPS_MAP)
+
 
 def log_ub_error(cmd_name: str, err: Exception):
     print(f"❌ [UB ERROR:{cmd_name}] {type(err).__name__}: {err}", flush=True)
     print(traceback.format_exc(), flush=True)
+
+
+async def send_tag_safe(client: Client, chat_id: int, text: str):
+    while True:
+        try:
+            return await client.send_message(chat_id, text, disable_web_page_preview=True)
+        except FloodWait as e:
+            await asyncio.sleep(int(getattr(e, "value", 5)) + 2)
+
+
+async def collect_group_members(client: Client, chat_id: int):
+    users = {}
+
+    try:
+        async for member in client.get_chat_members(chat_id):
+            u = getattr(member, "user", None)
+            if u and not getattr(u, "is_bot", False) and not getattr(u, "is_deleted", False):
+                users[u.id] = u
+    except Exception as e:
+        log_ub_error("collect_members", e)
+
+    try:
+        async for msg in client.get_chat_history(chat_id, limit=2000):
+            u = getattr(msg, "from_user", None)
+            if u and not getattr(u, "is_bot", False) and not getattr(u, "is_deleted", False):
+                users[u.id] = u
+    except Exception:
+        pass
+
+    return list(users.values())
+
+
+def build_onetag_line(user, custom_msg: str, last_line: str) -> tuple[str, str]:
+    pool = [x for x in ONETAG_CHATS if x != last_line] or ONETAG_CHATS
+    flair = random.choice(pool)
+
+    if custom_msg:
+        mode = random.choice(["custom_only", "custom_flair", "flair_custom"])
+        if mode == "custom_only":
+            raw_msg = custom_msg
+        elif mode == "custom_flair":
+            raw_msg = f"{custom_msg} — {flair}"
+        else:
+            raw_msg = f"{flair}! {custom_msg}"
+    else:
+        raw_msg = flair
+
+    styled_name = to_small_caps(user.first_name or "user")
+    mention = f"[{styled_name}](tg://user?id={user.id})"
+    styled_msg = to_small_caps(raw_msg)
+    template = random.choice(ONETAG_TEMPLATES)
+    return template.format(mention=mention, msg=styled_msg), flair
 
 
 def attach_all_userbot_handlers(ub: Client):
@@ -132,7 +221,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cmd_fontlist(client, message):
         try:
             sample = " ".join(message.command[1:]) or "Nova Bot"
-            small_caps = sample.lower().translate(str.maketrans("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ"))
+            small_caps = to_small_caps(sample)
             await message.edit_text(
                 q_wrap(f"「 **ᴀᴠᴀɪʟᴀʙʟᴇ ꜰᴏɴᴛs ʟɪsᴛ** »\n\n✦ **sᴍᴀʟʟ ᴄᴀᴘs:** `{small_caps}`\n✦ **ʙᴏʟᴅ:** **{sample}**\n✦ **ɪᴛᴀʟɪᴄ:** _{sample}_")
             )
@@ -568,20 +657,22 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_tagall(client, message):
         try:
             UB_STATE["tag_active"] = True
-            msg_txt = " ".join(message.command[1:]) or "ʜᴇʟʟᴏ"
+            msg_txt = to_small_caps(" ".join(message.command[1:]) or "hello")
             await message.delete()
-            mentions = []
-            async for member in client.get_chat_members(message.chat.id, limit=50):
+
+            members = await collect_group_members(client, message.chat.id)
+            mentions = [
+                f"[{to_small_caps(u.first_name or 'user')}](tg://user?id={u.id})"
+                for u in members
+            ]
+
+            for i in range(0, len(mentions), 5):
                 if not UB_STATE["tag_active"]:
                     break
-                if member.user and not member.user.is_bot and not member.user.is_deleted:
-                    mentions.append(member.user.mention)
-                if len(mentions) == 5:
-                    await client.send_message(message.chat.id, f"{msg_txt}\n" + " ".join(mentions))
-                    mentions = []
-                    await asyncio.sleep(2.0)
-            if mentions and UB_STATE["tag_active"]:
-                await client.send_message(message.chat.id, f"{msg_txt}\n" + " ".join(mentions))
+                chunk = " ".join(mentions[i:i + 5])
+                await send_tag_safe(client, message.chat.id, f"{msg_txt}\n{chunk}")
+                await asyncio.sleep(3.0)
+
             UB_STATE["tag_active"] = False
         except Exception as e:
             UB_STATE["tag_active"] = False
@@ -591,14 +682,20 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_onetag(client, message):
         try:
             UB_STATE["tag_active"] = True
-            msg_txt = " ".join(message.command[1:]) or "ʜᴇʏ"
+            custom_msg = " ".join(message.command[1:]).strip()
             await message.delete()
-            async for member in client.get_chat_members(message.chat.id, limit=25):
+
+            members = await collect_group_members(client, message.chat.id)
+            random.shuffle(members)
+            last_line = ""
+
+            for user in members:
                 if not UB_STATE["tag_active"]:
                     break
-                if member.user and not member.user.is_bot and not member.user.is_deleted:
-                    await client.send_message(message.chat.id, f"{msg_txt} {member.user.mention}")
-                    await asyncio.sleep(2.0)
+                text, last_line = build_onetag_line(user, custom_msg, last_line)
+                await send_tag_safe(client, message.chat.id, text)
+                await asyncio.sleep(2.0)
+
             UB_STATE["tag_active"] = False
         except Exception as e:
             UB_STATE["tag_active"] = False
@@ -633,7 +730,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_font(client, message):
         try:
             txt = " ".join(message.command[1:]) or "ᴄᴏᴅᴇʀɴᴏᴠᴀ"
-            sc = txt.lower().translate(str.maketrans("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ"))
+            sc = to_small_caps(txt)
             await message.edit_text(q_wrap(f"「 **sᴛʏʟɪsʜ ꜰᴏɴᴛ** »\n\n✦ `{sc}`"))
         except Exception as e:
             log_ub_error("font", e)
