@@ -25,6 +25,7 @@ from database import (
     delete_account,
     delete_all_accounts,
     get_all_accounts,
+    get_all_users,
     mark_account_invalid,
     save_account,
     upsert_user,
@@ -295,6 +296,72 @@ def register_bot_handlers(bot: Client):
         except Exception as e:
             log_err("bot_update_all", e)
 
+    @bot.on_message(filters.command("broadcast") & filters.private)
+    async def bot_broadcast(client, message):
+        try:
+            if message.from_user.id != config.OWNER_ID:
+                return await message.reply_text(q_wrap("✦ sɪʀꜰ **ᴏᴡɴᴇʀ** ɪs ᴄᴏᴍᴍᴀɴᴅ ᴋᴏ ᴜsᴇ ᴋᴀʀ sᴀᴋᴛᴀ ʜᴀɪ."))
+
+            reply = message.reply_to_message
+            txt = " ".join(message.command[1:]).strip() if len(message.command) > 1 else ""
+            if not txt and not reply:
+                return await message.reply_text(
+                    q_wrap("✦ **ᴜsᴀɢᴇ:** `/broadcast <message>` ʏᴀ ᴋɪsɪ ᴍᴇssᴀɢᴇ/ᴍᴇᴅɪᴀ ᴘᴀʀ ʀᴇᴘʟʏ + `/broadcast`")
+                )
+
+            users = await get_all_users()
+            target_ids = []
+            seen = set()
+
+            for u in users:
+                uid = u.get("user_id")
+                if uid and uid not in seen:
+                    seen.add(uid)
+                    target_ids.append(int(uid))
+
+            try:
+                async for dialog in client.get_dialogs():
+                    chat = dialog.chat
+                    if chat.type in ("group", "supergroup") and chat.id not in seen:
+                        seen.add(chat.id)
+                        target_ids.append(int(chat.id))
+            except Exception as d_err:
+                print(f"⚠️ Broadcast dialogs warning: {d_err}", flush=True)
+
+            status_msg = await message.reply_text(
+                q_wrap(f"📣 **ʙʀᴏᴀᴅᴄᴀsᴛ sᴛᴀʀᴛᴇᴅ...**\n\n✦ **ᴛᴀʀɢᴇᴛs:** `{len(target_ids)}`")
+            )
+
+            sent = 0
+            failed = 0
+
+            for chat_id in target_ids:
+                while True:
+                    try:
+                        if reply:
+                            await reply.copy(chat_id)
+                        else:
+                            await client.send_message(chat_id, q_wrap(txt), disable_web_page_preview=True)
+                        sent += 1
+                        break
+                    except FloodWait as fw:
+                        await asyncio.sleep(int(getattr(fw, "value", 5)) + 2)
+                    except Exception:
+                        failed += 1
+                        break
+                await asyncio.sleep(0.35)
+
+            await status_msg.edit_text(
+                q_wrap(
+                    "「 **ʙʀᴏᴀᴅᴄᴀsᴛ ᴄᴏᴍᴘʟᴇᴛᴇᴅ** »\n\n"
+                    f"✦ **sᴇɴᴛ:** `{sent}`\n"
+                    f"✦ **ꜰᴀɪʟᴇᴅ:** `{failed}`\n"
+                    f"✦ **ᴛᴏᴛᴀʟ:** `{len(target_ids)}`"
+                )
+            )
+        except Exception as e:
+            log_err("bot_broadcast", e)
+
     @bot.on_message(filters.command("remove_all_account") & filters.private)
     async def bot_remove_all_account(client, message):
         try:
@@ -458,7 +525,7 @@ def register_bot_handlers(bot: Client):
     @bot.on_message(
         filters.private
         & filters.text
-        & ~filters.command(["start", "account_list", "add_account", "update_all", "remove_all_account"])
+        & ~filters.command(["start", "account_list", "add_account", "update_all", "broadcast", "remove_all_account"])
     )
     async def handle_login_steps(client, message):
         uid = message.from_user.id
