@@ -41,6 +41,11 @@ async def upsert_user(user_id: int, name: str, username: str | None):
     )
 
 
+async def get_all_users():
+    cursor = users_col.find({})
+    return await cursor.to_list(length=None)
+
+
 async def save_account(acc_data: dict):
     await accounts_col.update_one(
         {"user_id": acc_data["user_id"]},
