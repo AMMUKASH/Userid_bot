@@ -60,7 +60,7 @@ async def send_tag_safe(client: Client, chat_id: int, text: str):
         try:
             return await client.send_message(chat_id, text, disable_web_page_preview=True)
         except FloodWait as e:
-            await asyncio.sleep(int(getattr(e, "value", 5)) + 2)
+            await asyncio.sleep(int(getattr(e, "value", 5)) + 3)
 
 
 async def collect_group_members(client: Client, chat_id: int):
@@ -100,8 +100,8 @@ def build_onetag_line(user, custom_msg: str, last_line: str) -> tuple[str, str]:
     else:
         raw_msg = flair
 
-    styled_name = to_small_caps(user.first_name or "user")
-    mention = f"[{styled_name}](tg://user?id={user.id})"
+    # Real name mention (no small-caps on mention)
+    mention = user.mention
     styled_msg = to_small_caps(raw_msg)
     template = random.choice(ONETAG_TEMPLATES)
     return template.format(mention=mention, msg=styled_msg), flair
@@ -661,10 +661,7 @@ def attach_all_userbot_handlers(ub: Client):
             await message.delete()
 
             members = await collect_group_members(client, message.chat.id)
-            mentions = [
-                f"[{to_small_caps(u.first_name or 'user')}](tg://user?id={u.id})"
-                for u in members
-            ]
+            mentions = [u.mention for u in members]
 
             for i in range(0, len(mentions), 5):
                 if not UB_STATE["tag_active"]:
@@ -688,13 +685,20 @@ def attach_all_userbot_handlers(ub: Client):
             members = await collect_group_members(client, message.chat.id)
             random.shuffle(members)
             last_line = ""
+            sent_in_burst = 0
 
             for user in members:
                 if not UB_STATE["tag_active"]:
                     break
                 text, last_line = build_onetag_line(user, custom_msg, last_line)
                 await send_tag_safe(client, message.chat.id, text)
-                await asyncio.sleep(2.0)
+                sent_in_burst += 1
+
+                if sent_in_burst >= 3:
+                    sent_in_burst = 0
+                    await asyncio.sleep(4.0)
+                else:
+                    await asyncio.sleep(2.0)
 
             UB_STATE["tag_active"] = False
         except Exception as e:
