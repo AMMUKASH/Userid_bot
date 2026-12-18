@@ -54,6 +54,20 @@ async def get_all_accounts():
     return await cursor.to_list(length=None)
 
 
+async def mark_account_invalid(acc_id, reason: str):
+    await accounts_col.update_one(
+        {"_id": acc_id},
+        {
+            "$set": {
+                "status": "invalid_session",
+                "session_error": reason,
+                "string": "",
+                "session_string": "",
+            }
+        },
+    )
+
+
 async def delete_account(user_id: int):
     await accounts_col.delete_one({"user_id": user_id})
 
