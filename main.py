@@ -15,7 +15,7 @@ from pyrogram.errors import (
     UserDeactivatedBan,
     UserNotParticipant,
 )
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from pyrogram.types import InlineKeyboardMarkup
 
 import config
 from database import (
@@ -33,6 +33,8 @@ from database import (
 from ui_menus import (
     COMMAND_GUIDES,
     FSUB_CHANNELS,
+    broadcast_footer_keyboard,
+    btn,
     build_accounts_page,
     fsub_keyboard,
     fsub_text,
@@ -224,7 +226,10 @@ def register_bot_handlers(bot: Client):
     @bot.on_message(group=-1)
     async def raw_msg_logger(client, message):
         uid = message.from_user.id if message.from_user else None
-        print(f"RAW MSG -> chat={message.chat.id} type={message.chat.type} user={uid} text={message.text!r}", flush=True)
+        print(
+            f"RAW MSG -> chat={message.chat.id} type={message.chat.type} user={uid} text={message.text!r}",
+            flush=True,
+        )
 
     @bot.on_message(filters.command("start"))
     async def bot_start(client, message):
@@ -262,7 +267,7 @@ def register_bot_handlers(bot: Client):
             if not await check_fsub(client, uid):
                 return await message.reply_text(fsub_text(), reply_markup=fsub_keyboard())
             LOGIN_STATES[uid] = {"step": "string_session"}
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏠 ᴍᴇɴᴜ", callback_data="back_start")]])
+            kb = InlineKeyboardMarkup([[btn("🏠 ᴍᴇɴᴜ", callback_data="back_start", style="danger")]])
             await message.reply_text(
                 q_wrap(
                     "「 **ᴀᴅᴅ / ʀᴇ-ᴀᴄᴛɪᴠᴇ ᴠɪᴀ sᴛʀɪɴɢ** »\n\n"
@@ -284,7 +289,9 @@ def register_bot_handlers(bot: Client):
             if not all_accs:
                 return await message.reply_text(q_wrap("✦ ᴅᴀᴛᴀʙᴀsᴇ ᴍᴇɪɴ ᴋᴏɪ ᴀᴄᴄᴏᴜɴᴛ ɴᴀʜɪ ʜᴀɪ."))
 
-            status_msg = await message.reply_text(q_wrap(f"🔄 `{len(all_accs)}` ᴀᴄᴄᴏᴜɴᴛs ᴜᴘᴅᴀᴛᴇ/ʀᴇsᴛᴀʀᴛ ʜᴏ ʀᴀʜᴇ ʜᴀɪɴ..."))
+            status_msg = await message.reply_text(
+                q_wrap(f"🔄 `{len(all_accs)}` ᴀᴄᴄᴏᴜɴᴛs ᴜᴘᴅᴀᴛᴇ/ʀᴇsᴛᴀʀᴛ ʜᴏ ʀᴀʜᴇ ʜᴀɪɴ...")
+            )
             live_count = 0
             for acc in all_accs:
                 if await start_userbot_instance(acc, force_restart=True):
@@ -303,10 +310,21 @@ def register_bot_handlers(bot: Client):
                 return await message.reply_text(q_wrap("✦ sɪʀꜰ **ᴏᴡɴᴇʀ** ɪs ᴄᴏᴍᴍᴀɴᴅ ᴋᴏ ᴜsᴇ ᴋᴀʀ sᴀᴋᴛᴀ ʜᴀɪ."))
 
             reply = message.reply_to_message
-            txt = " ".join(message.command[1:]).strip() if len(message.command) > 1 else ""
+            args = message.command[1:] if len(message.command) > 1 else []
+            with_buttons = False
+            if args and args[0].lower() in ("btn", "buttons", "footer"):
+                with_buttons = True
+                args = args[1:]
+
+            txt = " ".join(args).strip()
             if not txt and not reply:
                 return await message.reply_text(
-                    q_wrap("✦ **ᴜsᴀɢᴇ:** `/broadcast <message>` ʏᴀ ᴋɪsɪ ᴍᴇssᴀɢᴇ/ᴍᴇᴅɪᴀ ᴘᴀʀ ʀᴇᴘʟʏ + `/broadcast`")
+                    q_wrap(
+                        "✦ **ᴜsᴀɢᴇ:**\n"
+                        "• Channel post (public/private) par reply + `/broadcast` → **`Forwarded from <Channel>`**\n"
+                        "• Photo/Media/Text par reply + `/broadcast btn` → **Exact copy + Owner/Updates/Help buttons**\n"
+                        "• `/broadcast <msg>` → **Text broadcast**"
+                    )
                 )
 
             users = await get_all_users()
@@ -334,14 +352,35 @@ def register_bot_handlers(bot: Client):
 
             sent = 0
             failed = 0
+            footer_kb = broadcast_footer_keyboard() if with_buttons else None
+
+            forward_from_chat_id = None
+            forward_msg_id = None
+            if reply and reply.forward_from_chat and reply.forward_from_message_id:
+                forward_from_chat_id = reply.forward_from_chat.id
+                forward_msg_id = reply.forward_from_message_id
+            elif reply and reply.sender_chat and reply.sender_chat.type == "channel":
+                forward_from_chat_id = reply.sender_chat.id
+                forward_msg_id = reply.id
 
             for chat_id in target_ids:
                 while True:
                     try:
-                        if reply:
-                            await reply.copy(chat_id)
+                        if forward_from_chat_id and forward_msg_id and not with_buttons:
+                            await client.forward_messages(
+                                chat_id=chat_id,
+                                from_chat_id=forward_from_chat_id,
+                                message_ids=forward_msg_id,
+                            )
+                        elif reply:
+                            await reply.copy(chat_id, reply_markup=footer_kb)
                         else:
-                            await client.send_message(chat_id, q_wrap(txt), disable_web_page_preview=True)
+                            await client.send_message(
+                                chat_id,
+                                q_wrap(txt),
+                                reply_markup=footer_kb,
+                                disable_web_page_preview=True,
+                            )
                         sent += 1
                         break
                     except FloodWait as fw:
@@ -413,7 +452,7 @@ def register_bot_handlers(bot: Client):
                 await update_panel(cq, text, help_keyboard(page))
 
             elif data == "open_guide":
-                kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏠 ᴍᴇɴᴜ", callback_data="back_start")]])
+                kb = InlineKeyboardMarkup([[btn("🏠 ᴍᴇɴᴜ", callback_data="back_start", style="danger")]])
                 await update_panel(cq, guide_text(), kb)
 
             elif data.startswith("guide_"):
@@ -423,8 +462,8 @@ def register_bot_handlers(bot: Client):
                 title, guide = COMMAND_GUIDES.get(key, ("ɢᴜɪᴅᴇ", "ɴᴏᴛ ꜰᴏᴜɴᴅ"))
                 text = q_wrap(f"「 **{title}** »\n\n✦ {guide}")
                 kb = InlineKeyboardMarkup([
-                    [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ", callback_data=f"open_help_p{page}")],
-                    [InlineKeyboardButton("🏠 ᴍᴇɴᴜ", callback_data="back_start")],
+                    [btn("⬅️ ʙᴀᴄᴋ", callback_data=f"open_help_p{page}", style="primary")],
+                    [btn("🏠 ᴍᴇɴᴜ", callback_data="back_start", style="danger")],
                 ])
                 await update_panel(cq, text, kb)
 
@@ -441,7 +480,7 @@ def register_bot_handlers(bot: Client):
                     "✦ ᴀᴘɴᴀ **ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ** ᴄᴏᴜɴᴛʀʏ ᴄᴏᴅᴇ ᴋᴇ sᴀᴀᴛʜ ʙʜᴇᴊᴇɪɴ.\n"
                     "✦ **ᴇxᴀᴍᴘʟᴇ:** `+919876543210`"
                 )
-                kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏠 ᴍᴇɴᴜ", callback_data="back_start")]])
+                kb = InlineKeyboardMarkup([[btn("🏠 ᴍᴇɴᴜ", callback_data="back_start", style="danger")]])
                 await update_panel(cq, text, kb)
 
             elif data.startswith("acc_page_"):
@@ -487,7 +526,9 @@ def register_bot_handlers(bot: Client):
                                 ub_inst = temp_ub
                             await ub_inst.send_message(
                                 "me",
-                                q_wrap(f"「 **sᴀᴠᴇᴅ sᴛʀɪɴɢ sᴇssɪᴏɴ** »\n\n✦ **ᴀᴄᴄᴏᴜɴᴛ:** `{acc_name}` (`{acc_uid}`)\n✦ `{acc_str}`"),
+                                q_wrap(
+                                    f"「 **sᴀᴠᴇᴅ sᴛʀɪɴɢ sᴇssɪᴏɴ** »\n\n✦ **ᴀᴄᴄᴏᴜɴᴛ:** `{acc_name}` (`{acc_uid}`)\n✦ `{acc_str}`"
+                                ),
                             )
                         except Exception as sm_err:
                             print(f"⚠️ Saved messages send error: {sm_err}", flush=True)
@@ -499,8 +540,8 @@ def register_bot_handlers(bot: Client):
                                     pass
 
                     kb = InlineKeyboardMarkup([
-                        [InlineKeyboardButton("🗑️ ᴅᴇʟᴇᴛᴇ", callback_data=f"acc_del_{acc_uid}")],
-                        [InlineKeyboardButton("🏠 ᴍᴇɴᴜ", callback_data="back_start")],
+                        [btn("🗑️ ᴅᴇʟᴇᴛᴇ", callback_data=f"acc_del_{acc_uid}", style="danger")],
+                        [btn("🏠 ᴍᴇɴᴜ", callback_data="back_start", style="primary")],
                     ])
                     await update_panel(cq, text, kb)
 
@@ -525,7 +566,9 @@ def register_bot_handlers(bot: Client):
     @bot.on_message(
         filters.private
         & filters.text
-        & ~filters.command(["start", "account_list", "add_account", "update_all", "broadcast", "remove_all_account"])
+        & ~filters.command(
+            ["start", "account_list", "add_account", "update_all", "broadcast", "remove_all_account"]
+        )
     )
     async def handle_login_steps(client, message):
         uid = message.from_user.id
@@ -613,12 +656,16 @@ def register_bot_handlers(bot: Client):
                         number=phone,
                     )
                     await message.reply_text(
-                        q_wrap(f"「 **ᴏᴛᴘ ᴠᴇʀɪꜰɪᴄᴀᴛɪᴏɴ** »\n\n✦ `{phone}` ᴘᴀʀ ᴏᴛᴘ ʙʜᴇᴊᴀ ɢᴀʏᴀ ʜᴀɪ. ᴏᴛᴘ ʙʜᴇᴊᴇɪɴ (ᴇx: `1 2 3 4 5`).")
+                        q_wrap(
+                            f"「 **ᴏᴛᴘ ᴠᴇʀɪꜰɪᴄᴀᴛɪᴏɴ** »\n\n✦ `{phone}` ᴘᴀʀ ᴏᴛᴘ ʙʜᴇᴊᴀ ɢᴀʏᴀ ʜᴀɪ. ᴏᴛᴘ ʙʜᴇᴊᴇɪɴ (ᴇx: `1 2 3 4 5`)."
+                        )
                     )
                 except FloodWait as fw:
                     await temp_client.disconnect()
                     LOGIN_STATES.pop(uid, None)
-                    await message.reply_text(q_wrap(f"「 **ꜰʟᴏᴏᴅ ᴡᴀɪᴛ** »\n\n✦ `{fw.value}` sᴇᴄᴏɴᴅs ʙᴀᴀᴅ ᴛʀʏ ᴋᴀʀᴇɪɴ."))
+                    await message.reply_text(
+                        q_wrap(f"「 **ꜰʟᴏᴏᴅ ᴡᴀɪᴛ** »\n\n✦ `{fw.value}` sᴇᴄᴏɴᴅs ʙᴀᴀᴅ ᴛʀʏ ᴋᴀʀᴇɪɴ.")
+                    )
                 except Exception as e:
                     await temp_client.disconnect()
                     LOGIN_STATES.pop(uid, None)
@@ -674,7 +721,9 @@ def register_bot_handlers(bot: Client):
             log_err("handle_login_steps", e)
 
 
-async def finalize_login(bot: Client, message, uid: int, temp_client: Client, phone: str, otp: str, password: str):
+async def finalize_login(
+    bot: Client, message, uid: int, temp_client: Client, phone: str, otp: str, password: str
+):
     me = await temp_client.get_me()
     session_str = await temp_client.export_session_string()
     await temp_client.disconnect()
