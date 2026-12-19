@@ -19,6 +19,8 @@ DB_NAME = os.environ.get("DB_NAME", "nova_bot")
 # --- CHANNELS, MEDIA & OWNER ---
 UPDATE_LINK = os.environ.get("UPDATE_LINK", "https://t.me/NovaBot_Update")
 SUPPORT_LINK = os.environ.get("SUPPORT_LINK", "https://t.me/+C7gu3hgdX3ljNTZh")
+SUPPORT = os.environ.get("SUPPORT", SUPPORT_LINK).strip()
+HELP_LINK = os.environ.get("HELP_LINK", "").strip()
 
 START_IMG = os.environ.get(
     "START_IMG",
