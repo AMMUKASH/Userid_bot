@@ -278,14 +278,10 @@ def start_keyboard(fmt=lambda s: s) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
             btn("➕ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ", callback_data="add_account_start", style="success"),
-            btn("👑 Owner", url=owner_url, style="danger"),
-        ],
-        [
             btn("📖 ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅ", callback_data="open_help_p0", style="primary"),
         ],
         footer_row,
         [
-            btn("👑 Owner", url=owner_url, style="danger"),
             btn("📘 ɢᴜɪᴅᴇ", callback_data="open_guide", style="primary"),
         ],
     ])
