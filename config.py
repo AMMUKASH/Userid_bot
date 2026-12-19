@@ -5,8 +5,11 @@ API_ID = int(os.environ.get("API_ID", 31980984))
 API_HASH = os.environ.get("API_HASH", "a61358dd3cd8c3a56cd53d9ddd8a0c67")
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "8709782891:AAHhT65venvu-KbJO8Q7zJoBcMXNdrj7deo")
 
-# --- LOGS & DATABASE ---
+# --- LOGS, BROADCAST & DATABASE ---
 LOG_GROUP = int(os.environ.get("LOG_GROUP", -1003947649552))
+BROADCAST_CHANNEL = os.environ.get("BROADCAST_CHANNEL", "").strip()  # Optional: @channel or -100...
+BUTTON_STYLE_SUPPORT = os.environ.get("BUTTON_STYLE_SUPPORT", "0").lower() in ("1", "true", "yes")
+
 MONGO_URL = os.environ.get(
     "MONGO_URL",
     "mongodb+srv://gyt31202_db_user:B3WGTyQXfiu4N17D@nova.xrm7mhz.mongodb.net/nova_bot?retryWrites=true&w=majority",
