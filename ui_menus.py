@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import math
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import config
@@ -12,32 +13,39 @@ FSUB_CHANNELS = [
 VALID_STYLES = {"danger", "primary", "success"}
 
 
+@dataclass
+class Btn:
+    text: str
+    url: str | None = None
+    callback_data: str | None = None
+    style: str | None = None  # "danger" | "primary" | "success"
+
+    def to_pyrogram(self) -> InlineKeyboardButton:
+        kwargs = {}
+        if self.url is not None:
+            kwargs["url"] = self.url
+        elif self.callback_data is not None:
+            kwargs["callback_data"] = self.callback_data
+
+        # Standard Pyrogram rejects `style=`; only attach if a custom fork enables it.
+        if getattr(config, "BUTTON_STYLE_SUPPORT", False) and self.style in VALID_STYLES:
+            kwargs["style"] = self.style
+
+        return InlineKeyboardButton(self.text, **kwargs)
+
+
 def btn(
     text: str,
     url: str | None = None,
     callback_data: str | None = None,
     style: str | None = None,
 ) -> InlineKeyboardButton:
-    """
-    Central button helper with style metadata ('danger' | 'primary' | 'success').
-    Standard Pyrogram rejects `style=`, so it stays off kwargs unless a custom
-    fork/client explicitly enables BUTTON_STYLE_SUPPORT.
-    """
-    _style = style if style in VALID_STYLES else None
-    kwargs = {}
-    if url is not None:
-        kwargs["url"] = url
-    elif callback_data is not None:
-        kwargs["callback_data"] = callback_data
-
-    if getattr(config, "BUTTON_STYLE_SUPPORT", False) and _style:
-        kwargs["style"] = _style
-
-    return InlineKeyboardButton(text, **kwargs)
+    return Btn(text=text, url=url, callback_data=callback_data, style=style).to_pyrogram()
 
 
 # Button labels sirf Emoji + Name (bina '.' ke) rakhe gaye hain; '.' sirf guide ke andar hai.
 COMMAND_GUIDES = {
+    # --- 1. USER & UTILITY (10) ---
     "profile": ("👤 ᴘʀᴏꜰɪʟᴇ", "ᴄᴏᴍᴘʟᴇᴛᴇ ᴘʀᴏꜰɪʟᴇ ᴏᴠᴇʀᴠɪᴇᴡ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴘʀᴏꜰɪʟᴇ`"),
     "whois": ("🔍 ᴡʜᴏɪs", "ᴜsᴇʀ ᴋɪ ᴅᴇᴛᴀɪʟᴇᴅ ᴘᴜʙʟɪᴄ ɪɴꜰᴏ ɴɪᴋᴀʟᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴡʜᴏɪs [@ᴜsᴇʀɴᴀᴍᴇ / ɪᴅ / ʀᴇᴘʟʏ]`"),
     "stalk": ("👁️ sᴛᴀʟᴋ", "ᴘᴜʙʟɪᴄ ᴘʀᴏꜰɪʟᴇ ᴄʜᴀɴɢᴇs & ᴅᴄ/sᴛᴀᴛᴜs sᴜᴍᴍᴀʀʏ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.sᴛᴀʟᴋ [@ᴜsᴇʀɴᴀᴍᴇ / ʀᴇᴘʟʏ]`"),
@@ -48,6 +56,8 @@ COMMAND_GUIDES = {
     "fontlist": ("🔤 ꜰᴏɴᴛʟɪsᴛ", "ᴀᴠᴀɪʟᴀʙʟᴇ ꜰᴏɴᴛs ʟɪsᴛ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ꜰᴏɴᴛʟɪsᴛ [ᴛᴇxᴛ]`"),
     "qr": ("📱 ǫʀ", "ᴛᴇxᴛ ʏᴀ ʟɪɴᴋ ᴋᴀ ǫʀ ᴄᴏᴅᴇ ɪᴍᴀɢᴇ ʙᴀɴᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ǫʀ <ᴛᴇxᴛ/ʟɪɴᴋ>`"),
     "translate": ("🌐 ᴛʀᴀɴsʟᴀᴛᴇ", "ᴍᴇssᴀɢᴇ ᴋᴏ ᴅᴜsʀɪ ʟᴀɴɢᴜᴀɢᴇ ᴍᴇɪɴ ᴛʀᴀɴsʟᴀᴛᴇ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴛʀᴀɴsʟᴀᴛᴇ <ʟᴀɴɢ> <ᴛᴇxᴛ>`"),
+
+    # --- 2. SECURITY & PROTECTION (9) ---
     "security": ("🛡️ sᴇᴄᴜʀɪᴛʏ", "ᴀᴄᴄᴏᴜɴᴛ sᴇᴄᴜʀɪᴛʏ ᴏᴠᴇʀᴠɪᴇᴡ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.sᴇᴄᴜʀɪᴛʏ`"),
     "2fa": ("🔐 2ꜰᴀ", "ᴛᴡᴏ-sᴛᴇᴘ ᴠᴇʀɪꜰɪᴄᴀᴛɪᴏɴ sᴛᴀᴛᴜs ᴄʜᴇᴄᴋ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.2ꜰᴀ`"),
     "sessioncheck": ("💻 sᴇssɪᴏɴᴄʜᴇᴄᴋ", "ᴀᴄᴛɪᴠᴇ sᴇssɪᴏɴs & ᴅᴇᴠɪᴄᴇs ᴄʜᴇᴄᴋ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.sᴇssɪᴏɴᴄʜᴇᴄᴋ`"),
@@ -57,7 +67,11 @@ COMMAND_GUIDES = {
     "blocklist": ("⛔ ʙʟᴏᴄᴋʟɪsᴛ", "ʙʟᴏᴄᴋᴇᴅ ᴜsᴇʀs ᴍᴀɴᴀɢᴇᴍᴇɴᴛ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ʙʟᴏᴄᴋʟɪsᴛ`"),
     "safemode": ("🛟 sᴀꜰᴇᴍᴏᴅᴇ", "sᴀꜰᴇ ᴀᴜᴛᴏᴍᴀᴛɪᴏɴ ᴍᴏᴅᴇ ᴄᴏɴᴛʀᴏʟ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.sᴀꜰᴇᴍᴏᴅᴇ [ᴏɴ/ᴏꜰꜰ]`"),
     "privacycheck": ("🔒 ᴘʀɪᴠᴀᴄʏᴄʜᴇᴄᴋ", "ᴘʀɪᴠᴀᴄʏ sᴇᴛᴛɪɴɢs ᴏᴠᴇʀᴠɪᴇᴡ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴘʀɪᴠᴀᴄʏᴄʜᴇᴄᴋ`"),
+
+    # --- 3. SMART AUTOMATION (1) ---
     "autoresponse": ("🤖 ᴀᴜᴛᴏʀᴇsᴘᴏɴsᴇ", "ᴄᴜsᴛᴏᴍ ᴀᴜᴛᴏ-ʀᴇᴘʟʏ ʀᴜʟᴇs ᴀᴅᴅ/ʟɪsᴛ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴀᴜᴛᴏʀᴇsᴘᴏɴsᴇ <ᴛʀɪɢɢᴇʀ> | <ʀᴇᴘʟʏ>`"),
+
+    # --- 4. CODERNOVA: ACCOUNT & PROFILE (11) ---
     "myinfo": ("🪪 ᴍʏɪɴꜰᴏ", "ᴀᴘɴᴇ ᴀᴄᴄᴏᴜɴᴛ ᴋɪ ᴘᴜʀɪ ᴅᴇᴛᴀɪʟs ᴀᴜʀ ʙɪᴏ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴍʏɪɴꜰᴏ`"),
     "setname": ("✏️ sᴇᴛɴᴀᴍᴇ", "ᴀᴘɴᴀ ᴘʀᴏꜰɪʟᴇ ꜰɪʀsᴛ ɴᴀᴍᴇ ᴄʜᴀɴɢᴇ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.sᴇᴛɴᴀᴍᴇ <ɴᴀᴍᴇ>`"),
     "setbio": ("📝 sᴇᴛʙɪᴏ", "ᴀᴘɴᴀ ᴘʀᴏꜰɪʟᴇ ʙɪᴏ ᴜᴘᴅᴀᴛᴇ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.sᴇᴛʙɪᴏ <ʙɪᴏ>`"),
@@ -69,6 +83,8 @@ COMMAND_GUIDES = {
     "restclone": ("♻️ ʀᴇsᴛᴄʟᴏɴᴇ", "ᴄʟᴏɴᴇ ᴋᴀʀɴᴇ sᴇ ᴘᴇʜʟᴇ ᴋɪ ᴘʀᴏꜰɪʟᴇ ᴡᴀᴘᴀs ʟᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ʀᴇsᴛᴄʟᴏɴᴇ`"),
     "premiumon": ("💎 ᴘʀᴇᴍɪᴜᴍᴏɴ", "ᴘʀᴇᴍɪᴜᴍ ᴘʀᴇꜰᴇʀᴇɴᴄᴇ ᴍᴏᴅᴇ ᴏɴ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴘʀᴇᴍɪᴜᴍᴏɴ`"),
     "premiumoff": ("⚪ ᴘʀᴇᴍɪᴜᴍᴏꜰꜰ", "ᴘʀᴇᴍɪᴜᴍ ᴘʀᴇꜰᴇʀᴇɴᴄᴇ ᴍᴏᴅᴇ ᴏꜰꜰ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴘʀᴇᴍɪᴜᴍᴏꜰꜰ`"),
+
+    # --- 5. CODERNOVA: SECURITY & PRIVACY (10) ---
     "block": ("🔨 ʙʟᴏᴄᴋ", "ᴋɪsɪ ᴜsᴇʀ ᴋᴏ ʙʟᴏᴄᴋ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ʙʟᴏᴄᴋ <ᴜsᴇʀ_ɪᴅ>` ʏᴀ ʀᴇᴘʟʏ"),
     "unblock": ("🔓 ᴜɴʙʟᴏᴄᴋ", "ʙʟᴏᴄᴋᴇᴅ ᴜsᴇʀ ᴋᴏ ᴜɴʙʟᴏᴄᴋ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴜɴʙʟᴏᴄᴋ <ᴜsᴇʀ_ɪᴅ>` ʏᴀ ʀᴇᴘʟʏ"),
     "blocked": ("📃 ʙʟᴏᴄᴋᴇᴅ", "ʙʟᴏᴄᴋᴇᴅ ᴜsᴇʀs ᴋɪ ʟɪsᴛ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ʙʟᴏᴄᴋᴇᴅ`"),
@@ -79,6 +95,8 @@ COMMAND_GUIDES = {
     "dmprivacyoff": ("🔓 ᴅᴍᴘʀɪᴠᴀᴄʏᴏꜰꜰ", "ᴅᴍ ᴘʀɪᴠᴀᴄʏ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴏꜰꜰ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴅᴍᴘʀɪᴠᴀᴄʏᴏꜰꜰ`"),
     "dmapprove": ("✅ ᴅᴍᴀᴘᴘʀᴏᴠᴇ", "ᴜsᴇʀ ᴋᴏ ᴅᴍ ᴋᴇ ʟɪʏᴇ ᴀᴘᴘʀᴏᴠᴇ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴅᴍᴀᴘᴘʀᴏᴠᴇ`"),
     "dmunapprove": ("❌ ᴅᴍᴜɴᴀᴘᴘʀᴏᴠᴇ", "ᴜsᴇʀ ᴋᴏ ᴅᴍ ʟɪsᴛ sᴇ ʜᴀᴛᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴅᴍᴜɴᴀᴘᴘʀᴏᴠᴇ`"),
+
+    # --- 6. CODERNOVA: CHAT & VC MANAGEMENT (11) ---
     "save": ("💾 sᴀᴠᴇ", "ʀᴇᴘʟɪᴇᴅ ᴍᴇssᴀɢᴇ ᴋᴏ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ᴍᴇɪɴ ʙʜᴇᴊᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.sᴀᴠᴇ`"),
     "del": ("🧽 ᴅᴇʟ", "ʀᴇᴘʟɪᴇᴅ ᴍᴇssᴀɢᴇ ᴀᴜʀ ᴄᴏᴍᴍᴀɴᴅ ᴅᴇʟᴇᴛᴇ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.ᴅᴇʟ`"),
     "edit": ("✍️ ᴇᴅɪᴛ", "ᴀᴘɴᴇ ᴘᴜʀᴀɴᴇ ᴍᴇssᴀɢᴇ ᴋᴏ ᴇᴅɪᴛ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.ᴇᴅɪᴛ <ɴᴇᴡ ᴛᴇxᴛ>`"),
@@ -90,6 +108,8 @@ COMMAND_GUIDES = {
     "vcloggeron": ("🎙️ ᴠᴄʟᴏɢɢᴇʀᴏɴ", "ᴠᴏɪᴄᴇ ᴄʜᴀᴛ ᴊᴏɪɴ/ʟᴇᴀᴠᴇ ʟᴏɢɢɪɴɢ ᴏɴ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴠᴄʟᴏɢɢᴇʀᴏɴ`"),
     "vcloggeroff": ("🔇 ᴠᴄʟᴏɢɢᴇʀᴏꜰꜰ", "ᴠᴏɪᴄᴇ ᴄʜᴀᴛ ʟᴏɢɢɪɴɢ ᴏꜰꜰ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴠᴄʟᴏɢɢᴇʀᴏꜰꜰ`"),
     "stop": ("🛑 sᴛᴏᴘ", "ᴄʜᴀʟ ʀᴀʜɪ ᴛᴀɢɢɪɴɢ ᴘʀᴏᴄᴇss ʀᴏᴋᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.sᴛᴏᴘ`"),
+
+    # --- 7. CODERNOVA: FUN & UTILITIES (9) ---
     "font": ("🔡 ꜰᴏɴᴛ", "ᴛᴇxᴛ ᴋᴏ sᴛʏʟɪsʜ sᴍᴀʟʟ ᴄᴀᴘs ꜰᴏɴᴛ ᴍᴇɪɴ ʙᴀᴅᴀʟᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ꜰᴏɴᴛ <ᴛᴇxᴛ>`"),
     "afk": ("🌙 ᴀꜰᴋ", "ᴀꜰᴋ ᴍᴏᴅᴇ ᴏɴ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴀꜰᴋ [ʀᴇᴀsᴏɴ]`"),
     "calc": ("🧮 ᴄᴀʟᴄ", "ᴍᴀᴛʜ ᴄᴀʟᴄᴜʟᴀᴛɪᴏɴ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴄᴀʟᴄ 10 + 20 * 2`"),
@@ -99,6 +119,8 @@ COMMAND_GUIDES = {
     "json": ("🧩 ᴊsᴏɴ", "ᴍᴇssᴀɢᴇ ᴋᴀ ʀᴀᴡ ᴊsᴏɴ ᴅᴀᴛᴀ ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.ᴊsᴏɴ`"),
     "ping": ("⚡ ᴘɪɴɢ", "ᴜsᴇʀʙᴏᴛ ʀᴇsᴘᴏɴsᴇ sᴘᴇᴇᴅ (ᴍs) ᴄʜᴇᴄᴋ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴘɪɴɢ`"),
     "alive": ("💚 ᴀʟɪᴠᴇ", "ᴜsᴇʀʙᴏᴛ ᴀʟɪᴠᴇ sᴛᴀᴛᴜs ᴅɪᴋʜᴀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴀʟɪᴠᴇ`"),
+
+    # --- 8. CODERNOVA: ADVANCED (6) ---
     "autoreply": ("💬 ᴀᴜᴛᴏʀᴇᴘʟʏ", "ᴄᴜsᴛᴏᴍ ᴀᴜᴛᴏ-ʀᴇᴘʟʏ ᴛʀɪɢɢᴇʀ sᴇᴛ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴀᴜᴛᴏʀᴇᴘʟʏ <ᴛʀɪɢɢᴇʀ> | <ʀᴇᴘʟʏ>`"),
     "autoseen": ("👀 ᴀᴜᴛᴏsᴇᴇɴ", "ᴀᴜᴛᴏ-sᴇᴇɴ ᴍᴏᴅᴇ ᴛᴏɢɢʟᴇ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ᴀᴜᴛᴏsᴇᴇɴ`"),
     "nightmode": ("🌃 ɴɪɢʜᴛᴍᴏᴅᴇ", "ɴɪɢʜᴛ ᴍᴏᴅᴇ ᴛᴏɢɢʟᴇ ᴋᴀʀᴛᴀ ʜᴀɪ.\n✦ **ᴜsᴀɢᴇ:** `.ɴɪɢʜᴛᴍᴏᴅᴇ`"),
@@ -124,22 +146,30 @@ def fsub_text() -> str:
 
 
 def fsub_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [btn("🛒 ɴᴏᴠᴀs sᴛᴏʀᴇ", url="https://t.me/Novas_Store", style="primary")],
-        [btn("💻 ɴᴏᴠᴀ ᴄᴏᴅᴇʀ", url="https://t.me/Nova_coder", style="primary")],
-        [btn("📢 ɴᴏᴠᴀʙᴏᴛ ᴜᴘᴅᴀᴛᴇ", url="https://t.me/NovaBot_Update", style="primary")],
-        [btn("✅ ᴊᴏɪɴᴇᴅ", callback_data="fsub_verify", style="success")],
-    ])
+    links: list[Btn] = [
+        Btn("🛒 ɴᴏᴠᴀs sᴛᴏʀᴇ", url="https://t.me/Novas_Store", style="primary"),
+        Btn("💻 ɴᴏᴠᴀ ᴄᴏᴅᴇʀ", url="https://t.me/Nova_coder", style="primary"),
+        Btn("📢 ɴᴏᴠᴀʙᴏᴛ ᴜᴘᴅᴀᴛᴇ", url="https://t.me/NovaBot_Update", style="primary"),
+    ]
+    rows = [[b.to_pyrogram()] for b in links]
+    rows.append([btn("✅ ᴊᴏɪɴᴇᴅ", callback_data="fsub_verify", style="success")])
+    return InlineKeyboardMarkup(rows)
 
 
-def broadcast_footer_keyboard() -> InlineKeyboardMarkup:
+def broadcast_footer_keyboard(fmt=lambda s: s) -> InlineKeyboardMarkup:
     owner_url = f"https://t.me/{config.OWNER_USERNAME.lstrip('@')}"
-    row = [btn("👑 Owner", url=owner_url, style="danger")]
-    if getattr(config, "UPDATE_LINK", ""):
-        row.append(btn("📢 Updates", url=config.UPDATE_LINK, style="primary"))
-    if getattr(config, "SUPPORT_LINK", ""):
-        row.append(btn("❓ Help", url=config.SUPPORT_LINK, style="success"))
-    return InlineKeyboardMarkup([row])
+    updates_url = getattr(config, "UPDATE_LINK", "")
+    help_url = getattr(config, "SUPPORT_LINK", "")
+
+    links: list[Btn] = [
+        Btn(fmt("👑 Owner"), url=owner_url, style="danger"),       # Red
+    ]
+    if updates_url:
+        links.append(Btn(fmt("📢 Updates"), url=updates_url, style="primary"))  # Blue
+    if help_url:
+        links.append(Btn(fmt("❓ Help"), url=help_url, style="success"))        # Green
+
+    return InlineKeyboardMarkup([[b.to_pyrogram() for b in links]])
 
 
 def start_caption() -> str:
@@ -158,26 +188,93 @@ def guide_text() -> str:
         "「 **ᴀ ᴛᴏ ᴢ ʙᴏᴛ & ᴜsᴇʀʙᴏᴛ ɢᴜɪᴅᴇ** »\n\n"
         "**🤖 ʙᴏᴛ ᴄᴏᴍᴍᴀɴᴅs:**\n"
         "• `/start` — ᴍᴀɪɴ ᴘᴀɴᴇʟ\n"
-        "• `/account_list` — sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs\n"
-        "• `/add_account` — sᴛʀɪɴɢ sᴇssɪᴏɴ ᴘᴀsᴛᴇ ᴋᴀʀᴋᴇ ᴀᴄᴛɪᴠᴇ ᴋᴀʀᴇɪɴ\n"
+        "• `/account_list` — sᴀᴠᴇᴅ ᴀᴄᴄᴏᴜɴᴛs (ɴᴀᴍᴇ ʙᴜᴛᴛᴏɴ ᴘᴀʀ ᴄʟɪᴄᴋ = ꜰᴜʟʟ ᴅᴇᴛᴀɪʟs + sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ᴍᴇɪɴ sᴛʀɪɴɢ)\n"
+        "• `/add_account` — sᴛʀɪɴɢ sᴇssɪᴏɴ ᴘᴀsᴛᴇ ᴋᴀʀᴋᴇ ᴛᴜʀᴀɴᴛ ᴀᴄᴛɪᴠᴇ ᴋᴀʀᴇɪɴ\n"
         "• `/broadcast` — ʀᴇᴘʟʏ ᴄʜᴀɴɴᴇʟ/ᴍᴇᴅɪᴀ/ᴛᴇxᴛ ᴛᴏ ʙʀᴏᴀᴅᴄᴀsᴛ\n"
-        "• `/update_all` — (ᴏᴡɴᴇʀ) sᴀʙʜɪ ᴀᴄᴄᴏᴜɴᴛs ʀᴇʟᴏᴀᴅ ᴋᴀʀᴇɪɴ\n"
-        "• `/remove_all_account` — (ᴏᴡɴᴇʀ) sᴀʙʜɪ ᴀᴄᴄᴏᴜɴᴛs ʀᴇᴍᴏᴠᴇ ᴋᴀʀᴇɪɴ"
+        "• `/update_all` — (ᴏᴡɴᴇʀ) sᴀʙʜɪ ᴀᴄᴄᴏᴜɴᴛs ᴋᴏ ʀᴇʟᴏᴀᴅ/ᴜᴘᴅᴀᴛᴇ ᴋᴀʀᴇɪɴ\n"
+        "• `/remove_all_account` — (ᴏᴡɴᴇʀ) sᴀʙʜɪ ᴀᴄᴄᴏᴜɴᴛs ʀᴇᴍᴏᴠᴇ ᴋᴀʀᴇɪɴ\n\n"
+        "**⚡ ᴜsᴇʀʙᴏᴛ ᴄᴏᴍᴍᴀɴᴅs (ᴀ–ᴢ):**\n"
+        "• **ᴀ:** `.afk`, `.afkstats`, `.alive`, `.antiforward`, `.antispam`, `.autoreply`, `.autoresponse`, `.autoseen`\n"
+        "• **ʙ:** `.backup`, `.block`, `.blocked`, `.blocklist`\n"
+        "• **ᴄ:** `.calc`, `.clearblocked`, `.clone`\n"
+        "• **ᴅ:** `.del`, `.delpic`, `.dmapprove`, `.dmprivacyoff`, `.dmprivacyon`, `.dmunapprove`\n"
+        "• **ᴇ:** `.edit`, `.emojify`\n"
+        "• **ꜰ:** `.font`, `.fontlist`\n"
+        "• **ɢ:** `.gcast`\n"
+        "• **ʜ:** `.history`\n"
+        "• **ɪ:** `.id`, `.info`\n"
+        "• **ᴊ:** `.json`\n"
+        "• **ʟ:** `.loginalert`\n"
+        "• **ᴍ:** `.myid`, `.myinfo`\n"
+        "• **ɴ:** `.nightmode`\n"
+        "• **ᴏ:** `.onetag`\n"
+        "• **ᴘ:** `.pin`, `.ping`, `.premiumoff`, `.premiumon`, `.privacy`, `.privacycheck`, `.profile`, `.purge`\n"
+        "• **ǫ:** `.qr`\n"
+        "• **ʀ:** `.restclone`, `.restart`\n"
+        "• **s:** `.safemode`, `.save`, `.security`, `.sessioncheck`, `.sessions`, `.setbio`, `.setname`, `.setpic`, `.stalk`, `.stop`\n"
+        "• **ᴛ:** `.tagall`, `.time`, `.translate`\n"
+        "• **ᴜ:** `.unblock`, `.unpin`, `.username`\n"
+        "• **ᴠ:** `.vcloggeroff`, `.vcloggeron`\n"
+        "• **ᴡ:** `.weather`, `.whois`\n"
+        "• **2:** `.2fa`"
     )
 
 
 def userbot_full_help_text() -> str:
     return q_wrap(
         "「 **ᴜsᴇʀʙᴏᴛ ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅs (70)** »\n\n"
-        "✦ **ᴛᴀɢɢɪɴɢ:** `.tagall` `.onetag` `.stop`\n"
-        "✦ **ᴘʀᴏꜰɪʟᴇ:** `.profile` `.whois` `.stalk` `.myinfo` `.setname` `.setbio` `.setpic` `.delpic` `.clone` `.restclone`\n"
-        "✦ **sᴇᴄᴜʀɪᴛʏ:** `.security` `.2fa` `.sessioncheck` `.loginalert` `.antispam` `.antiforward` `.block` `.unblock` `.dmprivacyon` `.dmprivacyoff`\n"
-        "✦ **ᴄʜᴀᴛ/ᴜᴛɪʟ:** `.save` `.del` `.edit` `.pin` `.unpin` `.purge` `.qr` `.translate` `.calc` `.ping` `.alive` `.gcast`"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "✦ **ᴛᴀɢɢɪɴɢ**\n"
+        "┊ `.tagall [msg]` ┊ `.onetag [msg]` ┊ `.stop`\n\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "✦ **ᴘʀᴏꜰɪʟᴇ & ɪɴꜰᴏ**\n"
+        "┊ `.profile` ┊ `.whois` ┊ `.stalk`\n"
+        "┊ `.history` ┊ `.myid` ┊ `.myinfo` ┊ `.info`\n"
+        "┊ `.setname` ┊ `.setbio` ┊ `.setpic` ┊ `.delpic`\n"
+        "┊ `.username` ┊ `.clone` ┊ `.restclone`\n"
+        "┊ `.premiumon` ┊ `.premiumoff`\n\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "✦ **sᴇᴄᴜʀɪᴛʏ & ᴘʀɪᴠᴀᴄʏ**\n"
+        "┊ `.security` ┊ `.2fa` ┊ `.sessioncheck`\n"
+        "┊ `.loginalert` ┊ `.antispam` ┊ `.antiforward`\n"
+        "┊ `.blocklist` ┊ `.safemode` ┊ `.privacycheck`\n"
+        "┊ `.block` ┊ `.unblock` ┊ `.blocked`\n"
+        "┊ `.clearblocked` ┊ `.sessions` ┊ `.privacy`\n"
+        "┊ `.dmprivacyon` ┊ `.dmprivacyoff`\n"
+        "┊ `.dmapprove` ┊ `.dmunapprove`\n\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "✦ **ᴄʜᴀᴛ & ᴠᴄ**\n"
+        "┊ `.save` ┊ `.del` ┊ `.edit` ┊ `.pin`\n"
+        "┊ `.unpin` ┊ `.purge` ┊ `.vcloggeron` ┊ `.vcloggeroff`\n\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "✦ **ꜰᴜɴ & ᴜᴛɪʟɪᴛʏ**\n"
+        "┊ `.emojify` ┊ `.fontlist` ┊ `.qr` ┊ `.translate`\n"
+        "┊ `.font` ┊ `.afk` ┊ `.afkstats` ┊ `.calc`\n"
+        "┊ `.time` ┊ `.weather` ┊ `.id` ┊ `.json`\n"
+        "┊ `.ping` ┊ `.alive`\n\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "✦ **ᴀᴜᴛᴏᴍᴀᴛɪᴏɴ & ᴀᴅᴠ**\n"
+        "┊ `.autoresponse` ┊ `.autoreply` ┊ `.autoseen`\n"
+        "┊ `.nightmode` ┊ `.gcast` ┊ `.backup` ┊ `.restart`\n\n"
+        "━━━━━━━━━━━━━━━━━━"
     )
 
 
-def start_keyboard() -> InlineKeyboardMarkup:
+def start_keyboard(fmt=lambda s: s) -> InlineKeyboardMarkup:
     owner_url = f"https://t.me/{config.OWNER_USERNAME.lstrip('@')}"
+    updates_url = getattr(config, "UPDATE_LINK", "")
+    help_url = getattr(config, "SUPPORT_LINK", "")
+
+    links: list[Btn] = [
+        Btn(fmt("👑 Owner"), url=owner_url, style="danger"),       # Red
+    ]
+    if updates_url:
+        links.append(Btn(fmt("📢 Updates"), url=updates_url, style="primary"))  # Blue
+    if help_url:
+        links.append(Btn(fmt("❓ Help"), url=help_url, style="success"))        # Green
+
+    footer_row = [b.to_pyrogram() for b in links]
+
     return InlineKeyboardMarkup([
         [
             btn("➕ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ", callback_data="add_account_start", style="success"),
@@ -186,10 +283,7 @@ def start_keyboard() -> InlineKeyboardMarkup:
         [
             btn("📖 ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅ", callback_data="open_help_p0", style="primary"),
         ],
-        [
-            btn("📢 Updates", url=config.UPDATE_LINK, style="primary"),
-            btn("❓ Help", url=config.SUPPORT_LINK, style="success"),
-        ],
+        footer_row,
         [
             btn("👑 Owner", url=owner_url, style="danger"),
             btn("📘 ɢᴜɪᴅᴇ", callback_data="open_guide", style="primary"),
@@ -198,6 +292,7 @@ def start_keyboard() -> InlineKeyboardMarkup:
 
 
 def help_keyboard(page: int = 0) -> InlineKeyboardMarkup:
+    # Ek page mein 6 buttons (3 + 3 grid)
     items = list(COMMAND_GUIDES.items())
     per_page = 6
     total_pages = max(1, math.ceil(len(items) / per_page))
@@ -248,7 +343,7 @@ async def build_accounts_page(page: int):
         row = []
         for offset, acc in enumerate(chunk[i : i + 3]):
             actual_idx = page * per_page + i + offset
-            name = acc.get("name") or "Unknown"
+            name = acc.get("name") or acc.get("first_name") or "Unknown"
             lines.append(f"✦ **{actual_idx + 1}.** `{name}`")
             row.append(btn(f"👤 {name}", callback_data=f"acc_detail_{actual_idx}", style="primary"))
         buttons.append(row)
