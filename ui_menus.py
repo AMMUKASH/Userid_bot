@@ -13,6 +13,10 @@ FSUB_CHANNELS = [
 VALID_STYLES = {"danger", "primary", "success"}
 
 
+def _support_url() -> str:
+    return (getattr(config, "SUPPORT", "") or getattr(config, "SUPPORT_LINK", "") or "").strip()
+
+
 @dataclass
 class Btn:
     text: str
@@ -41,6 +45,24 @@ def btn(
     style: str | None = None,
 ) -> InlineKeyboardButton:
     return Btn(text=text, url=url, callback_data=callback_data, style=style).to_pyrogram()
+
+
+def _link_buttons(fmt=lambda s: s) -> list[Btn]:
+    owner_url = f"https://t.me/{config.OWNER_USERNAME.lstrip('@')}"
+    updates_url = getattr(config, "UPDATE_LINK", "")
+    support_url = _support_url()
+    help_url = getattr(config, "HELP_LINK", "")
+
+    links: list[Btn] = [
+        Btn(fmt("👑 Owner"), url=owner_url, style="danger"),            # Red
+    ]
+    if updates_url:
+        links.append(Btn(fmt("📢 Updates"), url=updates_url, style="primary"))  # Blue
+    if support_url:
+        links.append(Btn(fmt("💬 Support"), url=support_url, style="primary"))  # Blue
+    if help_url:
+        links.append(Btn(fmt("❓ Help"), url=help_url, style="success"))        # Green
+    return links
 
 
 # Button labels sirf Emoji + Name (bina '.' ke) rakhe gaye hain; '.' sirf guide ke andar hai.
@@ -145,30 +167,23 @@ def fsub_text() -> str:
     )
 
 
-def fsub_keyboard() -> InlineKeyboardMarkup:
+def fsub_keyboard(fmt=lambda s: s) -> InlineKeyboardMarkup:
     links: list[Btn] = [
         Btn("🛒 ɴᴏᴠᴀs sᴛᴏʀᴇ", url="https://t.me/Novas_Store", style="primary"),
         Btn("💻 ɴᴏᴠᴀ ᴄᴏᴅᴇʀ", url="https://t.me/Nova_coder", style="primary"),
         Btn("📢 ɴᴏᴠᴀʙᴏᴛ ᴜᴘᴅᴀᴛᴇ", url="https://t.me/NovaBot_Update", style="primary"),
     ]
+    support_url = _support_url()
+    if support_url:
+        links.append(Btn(fmt("💬 Support"), url=support_url, style="primary"))
+
     rows = [[b.to_pyrogram()] for b in links]
     rows.append([btn("✅ ᴊᴏɪɴᴇᴅ", callback_data="fsub_verify", style="success")])
     return InlineKeyboardMarkup(rows)
 
 
 def broadcast_footer_keyboard(fmt=lambda s: s) -> InlineKeyboardMarkup:
-    owner_url = f"https://t.me/{config.OWNER_USERNAME.lstrip('@')}"
-    updates_url = getattr(config, "UPDATE_LINK", "")
-    help_url = getattr(config, "SUPPORT_LINK", "")
-
-    links: list[Btn] = [
-        Btn(fmt("👑 Owner"), url=owner_url, style="danger"),       # Red
-    ]
-    if updates_url:
-        links.append(Btn(fmt("📢 Updates"), url=updates_url, style="primary"))  # Blue
-    if help_url:
-        links.append(Btn(fmt("❓ Help"), url=help_url, style="success"))        # Green
-
+    links = _link_buttons(fmt)
     return InlineKeyboardMarkup([[b.to_pyrogram() for b in links]])
 
 
@@ -261,19 +276,7 @@ def userbot_full_help_text() -> str:
 
 
 def start_keyboard(fmt=lambda s: s) -> InlineKeyboardMarkup:
-    owner_url = f"https://t.me/{config.OWNER_USERNAME.lstrip('@')}"
-    updates_url = getattr(config, "UPDATE_LINK", "")
-    help_url = getattr(config, "SUPPORT_LINK", "")
-
-    links: list[Btn] = [
-        Btn(fmt("👑 Owner"), url=owner_url, style="danger"),       # Red
-    ]
-    if updates_url:
-        links.append(Btn(fmt("📢 Updates"), url=updates_url, style="primary"))  # Blue
-    if help_url:
-        links.append(Btn(fmt("❓ Help"), url=help_url, style="success"))        # Green
-
-    footer_row = [b.to_pyrogram() for b in links]
+    footer_row = [b.to_pyrogram() for b in _link_buttons(fmt)]
 
     return InlineKeyboardMarkup([
         [
@@ -287,8 +290,7 @@ def start_keyboard(fmt=lambda s: s) -> InlineKeyboardMarkup:
     ])
 
 
-def help_keyboard(page: int = 0) -> InlineKeyboardMarkup:
-    # Ek page mein 6 buttons (3 + 3 grid)
+def help_keyboard(page: int = 0, fmt=lambda s: s) -> InlineKeyboardMarkup:
     items = list(COMMAND_GUIDES.items())
     per_page = 6
     total_pages = max(1, math.ceil(len(items) / per_page))
@@ -311,13 +313,18 @@ def help_keyboard(page: int = 0) -> InlineKeyboardMarkup:
         nav_row.append(btn("➡️ ɴᴇxᴛ", callback_data=f"open_help_p{page + 1}", style="primary"))
     rows.append(nav_row)
 
+    support_url = _support_url()
+    if support_url:
+        rows.append([btn(fmt("💬 Support"), url=support_url, style="primary")])
+
     return InlineKeyboardMarkup(rows)
 
 
-async def build_accounts_page(page: int):
+async def build_accounts_page(page: int, fmt=lambda s: s):
     all_accs = await get_all_accounts()
     per_page = 6
     total = len(all_accs)
+    support_url = _support_url()
 
     if total == 0:
         text = q_wrap(
@@ -325,8 +332,10 @@ async def build_accounts_page(page: int):
             "✦ ᴅᴀᴛᴀʙᴀsᴇ ᴍᴇɪɴ ᴀʙʜɪ ᴋᴏɪ ᴀᴄᴄᴏᴜɴᴛ ɴᴀʜɪ ʜᴀɪ.\n"
             "✦ ɴᴇᴡ ᴀᴄᴄᴏᴜɴᴛ ᴊᴏᴅɴᴇ ᴋᴇ ʟɪʏᴇ `➕ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ` ᴅᴀʙᴀᴇɪɴ."
         )
-        kb = InlineKeyboardMarkup([[btn("🏠 ᴍᴇɴᴜ", callback_data="back_start", style="danger")]])
-        return text, kb
+        rows = [[btn("🏠 ᴍᴇɴᴜ", callback_data="back_start", style="danger")]]
+        if support_url:
+            rows.append([btn(fmt("💬 Support"), url=support_url, style="primary")])
+        return text, InlineKeyboardMarkup(rows)
 
     total_pages = max(1, math.ceil(total / per_page))
     page = max(0, min(page, total_pages - 1))
@@ -351,5 +360,8 @@ async def build_accounts_page(page: int):
     if page < total_pages - 1:
         nav_row.append(btn("➡️ ɴᴇxᴛ", callback_data=f"acc_page_{page + 1}", style="primary"))
     buttons.append(nav_row)
+
+    if support_url:
+        buttons.append([btn(fmt("💬 Support"), url=support_url, style="primary")])
 
     return q_wrap("\n".join(lines)), InlineKeyboardMarkup(buttons)
