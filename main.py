@@ -4,6 +4,7 @@ import traceback
 from aiohttp import web
 from pyrogram import Client, filters, idle
 from pyrogram.errors import (
+    AuthKeyDuplicated,
     AuthKeyUnregistered,
     FloodWait,
     PasswordHashInvalid,
@@ -47,6 +48,7 @@ from ui_menus import (
 from userbot_handlers import attach_all_userbot_handlers
 
 DEAD_SESSION_ERRORS = (
+    AuthKeyDuplicated,
     AuthKeyUnregistered,
     SessionRevoked,
     UserDeactivated,
@@ -71,8 +73,9 @@ async def check_fsub(bot: Client, user_id: int) -> bool:
         except UserNotParticipant:
             return False
         except Exception as e:
+            # Transient API/peer hiccup: log warning instead of locking out joined users
             print(f"⚠️ Fsub check warning ({ch_username}): {e}", flush=True)
-            return False
+            continue
     return True
 
 
@@ -186,12 +189,12 @@ async def _boot_pyrogram_userbot(acc: dict, uid: int, session_str: str) -> Clien
 
 async def start_userbot_instance(acc: dict, force_restart: bool = False) -> bool:
     raw_uid = acc.get("user_id") or acc.get("uid")
-    session_str = acc.get("string") or acc.get("session_string")
+    session_str = acc.get("session_string") or acc.get("string")
     print(f"🔍 Checking acc keys: {list(acc.keys())} | uid={raw_uid}", flush=True)
 
-    if not raw_uid or not session_str:
+    if acc.get("status") == "invalid_session" or not raw_uid or not session_str:
         doc_id = acc.get("_id")
-        if doc_id and acc.get("status") != "invalid_session":
+        if doc_id and acc.get("status") not in ("invalid_session", None):
             await accounts_col.delete_one({"_id": doc_id})
             print(f"🗑️ Removed old/incomplete record from MongoDB: _id={doc_id}", flush=True)
         return False
@@ -340,7 +343,7 @@ def register_bot_handlers(bot: Client):
             try:
                 async for dialog in client.get_dialogs():
                     chat = dialog.chat
-                    if chat.type in ("group", "supergroup") and chat.id not in seen:
+                    if chat.type in ("group", "supergroup", "channel") and chat.id not in seen:
                         seen.add(chat.id)
                         target_ids.append(int(chat.id))
             except Exception as d_err:
@@ -359,7 +362,7 @@ def register_bot_handlers(bot: Client):
             if reply and reply.forward_from_chat and reply.forward_from_message_id:
                 forward_from_chat_id = reply.forward_from_chat.id
                 forward_msg_id = reply.forward_from_message_id
-            elif reply and reply.sender_chat and reply.sender_chat.type == "channel":
+            elif reply and reply.sender_chat and str(reply.sender_chat.type).lower().endswith("channel"):
                 forward_from_chat_id = reply.sender_chat.id
                 forward_msg_id = reply.id
 
@@ -377,7 +380,7 @@ def register_bot_handlers(bot: Client):
                         else:
                             await client.send_message(
                                 chat_id,
-                                q_wrap(txt),
+                                txt,
                                 reply_markup=footer_kb,
                                 disable_web_page_preview=True,
                             )
@@ -493,12 +496,12 @@ def register_bot_handlers(bot: Client):
                 all_accs = await get_all_accounts()
                 if idx < len(all_accs):
                     acc = all_accs[idx]
-                    acc_name = acc.get("name") or "Unknown"
+                    acc_name = acc.get("name") or acc.get("first_name") or "Unknown"
                     acc_uid = acc.get("user_id") or acc.get("uid") or "ɴ/ᴀ"
                     acc_uname = acc.get("username") or "ɴᴏ_ᴜsᴇʀɴᴀᴍᴇ"
                     acc_num = acc.get("number") or acc.get("phone") or "ɴ/ᴀ"
                     acc_pwd = acc.get("password") or "ɴᴏɴᴇ"
-                    acc_str = acc.get("string") or acc.get("session_string") or "ɴ/ᴀ"
+                    acc_str = acc.get("session_string") or acc.get("string") or "ɴ/ᴀ"
 
                     text = q_wrap(
                         "「 **ᴀᴄᴄᴏᴜɴᴛ ꜰᴜʟʟ ᴅᴇᴛᴀɪʟs** »\n\n"
@@ -597,11 +600,14 @@ def register_bot_handlers(bot: Client):
 
                     acc_data = {
                         "name": f"{me.first_name} {me.last_name or ''}".strip(),
+                        "first_name": me.first_name,
                         "username": f"@{me.username}" if me.username else "ɴᴏ_ᴜsᴇʀɴᴀᴍᴇ",
                         "user_id": me.id,
                         "number": f"+{me.phone_number}" if me.phone_number else "ɴ/ᴀ",
+                        "phone": f"+{me.phone_number}" if me.phone_number else "ɴ/ᴀ",
                         "password": state.get("password", "ɴᴏɴᴇ"),
                         "string": session_str,
+                        "session_string": session_str,
                         "status": "active",
                     }
                     await save_account(acc_data)
@@ -731,11 +737,14 @@ async def finalize_login(
 
     acc_data = {
         "name": f"{me.first_name} {me.last_name or ''}".strip(),
+        "first_name": me.first_name,
         "username": f"@{me.username}" if me.username else "ɴᴏ_ᴜsᴇʀɴᴀᴍᴇ",
         "user_id": me.id,
         "number": phone,
+        "phone": phone,
         "password": password,
         "string": session_str,
+        "session_string": session_str,
         "status": "active",
     }
 
