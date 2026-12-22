@@ -1,4 +1,6 @@
 import asyncio
+import os
+from aiohttp import web
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, Message
 import config
@@ -27,6 +29,18 @@ app = Client(
 
 # String Session generator handlers register karein
 register_string_session_handlers(app)
+
+
+async def start_health_server():
+    app_web = web.Application()
+    app_web.router.add_get("/", lambda req: web.Response(text="OK"))
+    app_web.router.add_get("/health", lambda req: web.Response(text="OK"))
+
+    runner = web.AppRunner(app_web)
+    await runner.setup()
+    port = int(os.environ.get("PORT", 8080))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
 
 
 @app.on_message(filters.private & filters.command("start"))
@@ -93,6 +107,7 @@ async def cb_acc_page(client: Client, cb: CallbackQuery):
 
 
 async def main():
+    await start_health_server()
     await app.start()
     print("Userid_bot started...")
     await asyncio.Event().wait()
