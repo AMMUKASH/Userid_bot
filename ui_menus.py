@@ -31,9 +31,12 @@ class Btn:
         elif self.callback_data is not None:
             kwargs["callback_data"] = self.callback_data
 
-        # Standard Pyrogram rejects `style=`; only attach if a custom fork enables it.
+        # Standard Pyrogram/Pyrofork rejects `style=`; fall back safely on TypeError.
         if getattr(config, "BUTTON_STYLE_SUPPORT", False) and self.style in VALID_STYLES:
-            kwargs["style"] = self.style
+            try:
+                return InlineKeyboardButton(self.text, style=self.style, **kwargs)
+            except TypeError:
+                pass
 
         return InlineKeyboardButton(self.text, **kwargs)
 
