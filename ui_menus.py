@@ -287,6 +287,9 @@ def start_keyboard(fmt=lambda s: s) -> InlineKeyboardMarkup:
         [
             btn("📘 ɢᴜɪᴅᴇ", callback_data="open_guide", style="primary"),
         ],
+        [
+            btn("🔑 ᴄʀᴇᴀᴛᴇ sᴛʀɪɴɢ sᴇssɪᴏɴ", callback_data="create_string_session", style="success"),
+        ],
     ])
 
 
