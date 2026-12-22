@@ -26,10 +26,10 @@ START_IMG = os.environ.get(
     "START_IMG",
     "https://graph.org/file/422440e09d466500f2c93-953253772b0d8d2bfc.jpg",
 )
-START_VIDEO = os.environ.get("START_VIDEO", "https://files.catbox.moe/pnaxj0.mp4")
+START_IMG = os.environ.get("START_VIDEO", "https://files.catbox.moe/4ipodj.jpg")
 ALIVE_IMG = os.environ.get(
     "ALIVE_IMG",
-    "https://graph.org/file/422440e09d466500f2c93-953253772b0d8d2bfc.jpg",
+    "https://files.catbox.moe/4ipodj.jpg",
 )
 OWNER_ID = int(os.environ.get("OWNER_ID", 8724182918))
 OWNER_USERNAME = os.environ.get("OWNER_USERNAME", "@CoderNova")
