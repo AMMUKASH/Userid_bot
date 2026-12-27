@@ -1,10 +1,20 @@
 import asyncio
 import os
+import sys
+from pathlib import Path
+
 from aiohttp import web
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, Message
 
+ROOT_DIR = Path(__file__).resolve().parent
+PARENT_DIR = ROOT_DIR.parent
+for p in (str(ROOT_DIR), str(PARENT_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
 import config
+from database import ACTIVE_CLIENTS, get_all_accounts
 from string_session import register_string_session_handlers
 from ui_menus import (
     build_accounts_page,
@@ -16,11 +26,11 @@ from ui_menus import (
     start_keyboard,
     userbot_full_help_text,
 )
-from userbot_handlers import register_add_account_handlers
+from userbot_handlers import attach_all_userbot_handlers, register_add_account_handlers
 
-API_ID = int(config.API_ID)
-API_HASH = config.API_HASH
-BOT_TOKEN = config.BOT_TOKEN
+API_ID = int(config.API_ID or 0)
+API_HASH = (config.API_HASH or "").strip()
+BOT_TOKEN = (config.BOT_TOKEN or "").strip()
 
 app = Client(
     name="NovaUserbotManager",
@@ -44,6 +54,7 @@ async def start_health_server():
     port = int(os.environ.get("PORT", config.PORT or 8080))
     site = web.TCPSite(runner, "0.0.0.0", port)
     await site.start()
+    print(f"Health server listening on 0.0.0.0:{port}", flush=True)
 
 
 async def send_start_message(target: Message, edit: bool = False):
@@ -62,49 +73,69 @@ async def send_start_message(target: Message, edit: bool = False):
         try:
             await target.reply_photo(photo=photo, caption=caption, reply_markup=markup)
             return
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"WARN reply_photo failed, falling back to text: {type(e).__name__}: {e}", flush=True)
 
     await target.reply_text(text=caption, reply_markup=markup)
 
 
 @app.on_message(filters.private & filters.command("start"))
 async def cmd_start(client: Client, message: Message):
-    await send_start_message(message, edit=False)
+    print(f"DEBUG /start from {message.from_user.id}", flush=True)
+    try:
+        await send_start_message(message, edit=False)
+    except Exception as e:
+        print(f"ERROR /start: {type(e).__name__}: {e}", flush=True)
+        await message.reply_text("Start menu load karne mein error aaya, Render logs check karo.")
 
 
 @app.on_callback_query(filters.regex("^back_start$"))
 async def cb_back_start(client: Client, cb: CallbackQuery):
-    await send_start_message(cb.message, edit=True)
+    try:
+        await send_start_message(cb.message, edit=True)
+        await cb.answer()
+    except Exception as e:
+        print(f"ERROR back_start: {type(e).__name__}: {e}", flush=True)
+        await cb.answer("Error", show_alert=False)
 
 
 @app.on_callback_query(filters.regex("^open_help_p(\\d+)$"))
 async def cb_open_help(client: Client, cb: CallbackQuery):
-    page = int(cb.matches[0].group(1))
-    if cb.message.photo:
-        await cb.message.edit_caption(
-            caption=userbot_full_help_text(),
-            reply_markup=help_keyboard(page=page),
-        )
-    else:
-        await cb.message.edit_text(
-            text=userbot_full_help_text(),
-            reply_markup=help_keyboard(page=page),
-        )
+    try:
+        page = int(cb.matches[0].group(1))
+        if cb.message.photo:
+            await cb.message.edit_caption(
+                caption=userbot_full_help_text(),
+                reply_markup=help_keyboard(page=page),
+            )
+        else:
+            await cb.message.edit_text(
+                text=userbot_full_help_text(),
+                reply_markup=help_keyboard(page=page),
+            )
+        await cb.answer()
+    except Exception as e:
+        print(f"ERROR open_help: {type(e).__name__}: {e}", flush=True)
+        await cb.answer("Error", show_alert=False)
 
 
 @app.on_callback_query(filters.regex("^open_guide$"))
 async def cb_open_guide(client: Client, cb: CallbackQuery):
-    if cb.message.photo:
-        await cb.message.edit_caption(
-            caption=guide_text(),
-            reply_markup=start_keyboard(),
-        )
-    else:
-        await cb.message.edit_text(
-            text=guide_text(),
-            reply_markup=start_keyboard(),
-        )
+    try:
+        if cb.message.photo:
+            await cb.message.edit_caption(
+                caption=guide_text(),
+                reply_markup=start_keyboard(),
+            )
+        else:
+            await cb.message.edit_text(
+                text=guide_text(),
+                reply_markup=start_keyboard(),
+            )
+        await cb.answer()
+    except Exception as e:
+        print(f"ERROR open_guide: {type(e).__name__}: {e}", flush=True)
+        await cb.answer("Error", show_alert=False)
 
 
 @app.on_message(filters.private & filters.command("fsub"))
@@ -135,6 +166,38 @@ async def cb_acc_page(client: Client, cb: CallbackQuery):
         await cb.message.edit_caption(caption=text, reply_markup=markup)
     else:
         await cb.message.edit_text(text=text, reply_markup=markup)
+    await cb.answer()
+
+
+async def restore_saved_userbots():
+    try:
+        accounts = await get_all_accounts()
+    except Exception as e:
+        print(f"WARN could not load saved accounts: {type(e).__name__}: {e}", flush=True)
+        return
+
+    for acc in accounts or []:
+        session_str = (acc.get("session_string") or acc.get("string") or "").strip()
+        if not session_str:
+            continue
+        user_id = acc.get("user_id") or acc.get("owner_id") or "restored"
+        if user_id in ACTIVE_CLIENTS:
+            continue
+        try:
+            ub = Client(
+                name=f"ub_restore_{user_id}",
+                api_id=API_ID,
+                api_hash=API_HASH,
+                session_string=session_str,
+                in_memory=True,
+            )
+            await ub.start()
+            me = await ub.get_me()
+            ACTIVE_CLIENTS[me.id] = ub
+            attach_all_userbot_handlers(ub)
+            print(f"Restored userbot: {me.id}", flush=True)
+        except Exception as e:
+            print(f"WARN failed to restore account {user_id}: {type(e).__name__}: {e}", flush=True)
 
 
 async def main():
@@ -142,7 +205,9 @@ async def main():
         raise RuntimeError("Set API_ID, API_HASH, and BOT_TOKEN environment variables before starting.")
     await start_health_server()
     await app.start()
-    print("Userid_bot started...")
+    me = await app.get_me()
+    print(f"Userid_bot started as @{me.username} ({me.id})...", flush=True)
+    asyncio.create_task(restore_saved_userbots())
     await asyncio.Event().wait()
 
 
