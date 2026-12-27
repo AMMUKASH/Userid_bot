@@ -3,18 +3,20 @@ import os
 from aiohttp import web
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, Message
+
 import config
+from handlers.account import register_add_account_handlers
+from string_session import register_string_session_handlers
 from ui_menus import (
+    build_accounts_page,
+    fsub_keyboard,
+    fsub_text,
+    guide_text,
+    help_keyboard,
     start_caption,
     start_keyboard,
-    help_keyboard,
     userbot_full_help_text,
-    guide_text,
-    fsub_text,
-    fsub_keyboard,
-    build_accounts_page,
 )
-from string_session import register_string_session_handlers
 
 API_ID = int(config.API_ID)
 API_HASH = config.API_HASH
@@ -27,7 +29,8 @@ app = Client(
     bot_token=BOT_TOKEN,
 )
 
-# String Session generator handlers register karein
+# Register Add Account & String Session handlers
+register_add_account_handlers(app)
 register_string_session_handlers(app)
 
 
@@ -38,7 +41,7 @@ async def start_health_server():
 
     runner = web.AppRunner(app_web)
     await runner.setup()
-    port = int(os.environ.get("PORT", 8080))
+    port = int(os.environ.get("PORT", config.PORT or 8080))
     site = web.TCPSite(runner, "0.0.0.0", port)
     await site.start()
 
@@ -135,6 +138,8 @@ async def cb_acc_page(client: Client, cb: CallbackQuery):
 
 
 async def main():
+    if not API_ID or not API_HASH or not BOT_TOKEN:
+        raise RuntimeError("Set API_ID, API_HASH, and BOT_TOKEN environment variables before starting.")
     await start_health_server()
     await app.start()
     print("Userid_bot started...")
@@ -142,4 +147,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    app.run(main())
+    asyncio.run(main())
