@@ -5,6 +5,7 @@ from pathlib import Path
 
 from aiohttp import web
 from pyrogram import Client, filters
+from pyrogram.errors import AuthKeyDuplicated
 from pyrogram.types import CallbackQuery, Message
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -14,7 +15,7 @@ for p in (str(ROOT_DIR), str(PARENT_DIR)):
         sys.path.insert(0, p)
 
 import config
-from database import ACTIVE_CLIENTS, get_all_accounts
+from database import ACTIVE_CLIENTS, get_all_accounts, mark_account_invalid
 from string_session import register_string_session_handlers
 from ui_menus import (
     build_accounts_page,
@@ -183,6 +184,8 @@ async def restore_saved_userbots():
         return
 
     for acc in accounts or []:
+        if acc.get("status") == "invalid_session":
+            continue
         session_str = (acc.get("session_string") or acc.get("string") or "").strip()
         if not session_str:
             continue
@@ -203,6 +206,14 @@ async def restore_saved_userbots():
             attach_all_userbot_handlers(ub)
             print(f"Restored userbot: {me.id}", flush=True)
             await asyncio.sleep(0.5)
+        except AuthKeyDuplicated as e:
+            print(f"WARN invalid session (AuthKeyDuplicated) for {user_id}: {e}", flush=True)
+            acc_id = acc.get("_id")
+            if acc_id is not None:
+                try:
+                    await mark_account_invalid(acc_id, "AuthKeyDuplicated")
+                except Exception:
+                    pass
         except Exception as e:
             print(f"WARN failed to restore account {user_id}: {type(e).__name__}: {e}", flush=True)
 
