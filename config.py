@@ -1,14 +1,14 @@
 import os
 
 # --- TELEGRAM API & BOT CONFIG ---
-API_ID = int(os.environ.get("API_ID", 31980984))
-API_HASH = os.environ.get("API_HASH", "a61358dd3cd8c3a56cd53d9ddd8a0c67")
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "8709782891:AAHhT65venvu-KbJO8Q7zJoBcMXNdrj7deo")
+API_ID = int(os.environ.get("API_ID", 0))
+API_HASH = os.environ.get("API_HASH", "")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 
 # --- LOGS, BROADCAST & DATABASE ---
 LOG_GROUP = int(os.environ.get("LOG_GROUP", -1003947649552))
 LOG_GROUP_ID = LOG_GROUP  # Alias for string_session.py compatibility
-BROADCAST_CHANNEL = os.environ.get("BROADCAST_CHANNEL", "").strip()  # Optional: @channel or -100...
+BROADCAST_CHANNEL = os.environ.get("BROADCAST_CHANNEL", "").strip()
 
 # --- BUTTON COLORS (Pyrofork style support) ---
 BUTTON_STYLE_SUPPORT = os.environ.get("BUTTON_STYLE_SUPPORT", "1").lower() in ("1", "true", "yes")
@@ -28,10 +28,7 @@ BUTTON_COLORS = {
     "v2": os.environ.get("BTN_V2_STYLE", "primary"),
 }
 
-MONGO_URL = os.environ.get(
-    "MONGO_URL",
-    "mongodb+srv://gyt31202_db_user:B3WGTyQXfiu4N17D@nova.xrm7mhz.mongodb.net/nova_bot?retryWrites=true&w=majority",
-)
+MONGO_URL = os.environ.get("MONGO_URL", "")
 DB_NAME = os.environ.get("DB_NAME", "nova_bot")
 
 # --- CHANNELS, MEDIA & OWNER ---
