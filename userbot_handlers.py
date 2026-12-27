@@ -8,9 +8,17 @@ from io import BytesIO
 import qrcode
 from deep_translator import GoogleTranslator
 from pyrogram import Client, filters
-from pyrogram.errors import FloodWait
+from pyrogram.errors import (
+    FloodWait,
+    PhoneCodeExpired,
+    PhoneCodeInvalid,
+    PhoneNumberInvalid,
+    SessionPasswordNeeded,
+)
 from pyrogram.raw import functions
+from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
+import config
 from database import ACTIVE_CLIENTS, BOT_SETTINGS, UB_STATE, get_all_accounts
 from ui_menus import q_wrap, userbot_full_help_text
 
@@ -45,6 +53,34 @@ ONETAG_TEMPLATES = [
     "{msg} ɴᴀ {mention}?",
 ]
 
+REALCHAT_GREETINGS = [
+    "haan ji, bolo kya baat hai?",
+    "hmm sun rahi hoon, batao na",
+    "hello! aaj ka kya scene hai?",
+    "oye suno na, kya chal raha hai?",
+]
+
+REALCHAT_QUESTION_REPLIES = [
+    "mujhe bhi exact nahi pata yaar, tum batao?",
+    "acha yeh pooch rahe ho? thoda confusing hai",
+    "haan lagta to wahi hai, waise tum kahan se ho?",
+    "hmm acha question hai, kya lagta hai tumhe?",
+]
+
+REALCHAT_CASUAL_REPLIES = [
+    "haha sach mein? 😂",
+    "acha ji, aisi baat hai kya",
+    "hmm sahi keh rahe ho",
+    "lol tum bhi na, kuch bhi bolte ho",
+    "wait ek sec, main abhi aayi",
+    "acha? mujhe laga main hi bore ho rahi thi",
+]
+
+# Pending login sessions keyed by Telegram user_id
+PENDING_LOGINS: dict[int, dict] = {}
+REALCHAT_LOCKS: dict[int, asyncio.Lock] = {}
+REALCHAT_LAST_REPLY: dict[int, float] = {}
+
 
 def to_small_caps(text: str) -> str:
     return (text or "").lower().translate(SMALL_CAPS_MAP)
@@ -53,6 +89,25 @@ def to_small_caps(text: str) -> str:
 def log_ub_error(cmd_name: str, err: Exception):
     print(f"❌ [UB ERROR:{cmd_name}] {type(err).__name__}: {err}", flush=True)
     print(traceback.format_exc(), flush=True)
+
+
+def _get_realchat_chats() -> set[int]:
+    chats = UB_STATE.get("realchat_chats")
+    if not isinstance(chats, set):
+        chats = set(chats or [])
+        UB_STATE["realchat_chats"] = chats
+    return chats
+
+
+def _build_girl_reply(incoming_text: str) -> str:
+    low = (incoming_text or "").strip().lower()
+    if any(w in low for w in ("hi", "hii", "hello", "hey", "namaste", "gm", "gn")):
+        raw = random.choice(REALCHAT_GREETINGS)
+    elif "?" in low or any(w in low for w in ("kya", "kaise", "kahan", "kab", "kyun", "kon", "kaun")):
+        raw = random.choice(REALCHAT_QUESTION_REPLIES)
+    else:
+        raw = random.choice(REALCHAT_CASUAL_REPLIES)
+    return to_small_caps(raw)
 
 
 async def send_tag_safe(client: Client, chat_id: int, text: str):
@@ -100,14 +155,209 @@ def build_onetag_line(user, custom_msg: str, last_line: str) -> tuple[str, str]:
     else:
         raw_msg = flair
 
-    # Real name mention (no small-caps on mention)
     mention = user.mention
     styled_msg = to_small_caps(raw_msg)
     template = random.choice(ONETAG_TEMPLATES)
     return template.format(mention=mention, msg=styled_msg), flair
 
 
+async def _cleanup_pending(user_id: int):
+    state = PENDING_LOGINS.pop(user_id, None)
+    if state and state.get("client"):
+        try:
+            await state["client"].disconnect()
+        except Exception:
+            pass
+
+
+async def _save_account_record(user_id: int, session_string: str, client_mode: str, phone: str | None = None):
+    record = {
+        "owner_id": user_id,
+        "mode": client_mode,
+        "phone": phone,
+        "session_string": session_string,
+        "added_at": datetime.datetime.utcnow().isoformat(),
+    }
+    saved_accounts = UB_STATE.setdefault("accounts", [])
+    saved_accounts.append(record)
+
+    save_fn = getattr(__import__("database"), "save_account", None)
+    if callable(save_fn):
+        res = save_fn(user_id=user_id, session_string=session_string, mode=client_mode, phone=phone)
+        if asyncio.iscoroutine(res):
+            await res
+
+
+def register_add_account_handlers(bot: Client):
+    @bot.on_callback_query(filters.regex("^add_account$"))
+    async def cb_add_account(client: Client, cb: CallbackQuery):
+        user_id = cb.from_user.id
+        await _cleanup_pending(user_id)
+        PENDING_LOGINS[user_id] = {"step": "choose_mode"}
+
+        markup = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton("ᴘʏʀᴏɢʀᴀᴍ ꜱᴇꜱꜱɪᴏɴ", callback_data="add_acc_mode:pyrogram"),
+                    InlineKeyboardButton("ᴘʜᴏɴᴇ + ᴏᴛᴘ ʟᴏɢɪɴ", callback_data="add_acc_mode:phone"),
+                ],
+                [InlineKeyboardButton("ᴄᴀɴᴄᴇʟ", callback_data="add_acc_cancel")],
+            ]
+        )
+        text = q_wrap(
+            "「 **ᴀᴅᴅ ᴜꜱᴇʀʙᴏᴛ ᴀᴄᴄᴏᴜɴᴛ** »\n\n"
+            "✦ ꜱᴇʟᴇᴄᴛ ʜᴏᴡ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ʟɪɴᴋ ʏᴏᴜʀ ᴀᴄᴄᴏᴜɴᴛ."
+        )
+        try:
+            if cb.message.photo:
+                await cb.message.edit_caption(caption=text, reply_markup=markup)
+            else:
+                await cb.message.edit_text(text=text, reply_markup=markup)
+        except Exception:
+            await cb.message.reply_text(text=text, reply_markup=markup)
+        await cb.answer()
+
+    @bot.on_callback_query(filters.regex("^add_acc_mode:(pyrogram|phone)$"))
+    async def cb_add_account_mode(client: Client, cb: CallbackQuery):
+        user_id = cb.from_user.id
+        mode = cb.matches[0].group(1)
+        PENDING_LOGINS[user_id] = {"step": "session" if mode == "pyrogram" else "phone", "mode": mode}
+
+        prompt = (
+            "✦ ꜱᴇɴᴅ ʏᴏᴜʀ **ᴘʏʀᴏɢʀᴀᴍ ꜱᴛʀɪɴɢ ꜱᴇꜱꜱɪᴏɴ** ɪɴ ᴛʜɪꜱ ᴄʜᴀᴛ."
+            if mode == "pyrogram"
+            else "✦ ꜱᴇɴᴅ ʏᴏᴜʀ **ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ** (ᴇ.ɢ. `+919876543210`)."
+        )
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton("ᴄᴀɴᴄᴇʟ", callback_data="add_acc_cancel")]])
+        await cb.message.reply_text(q_wrap(f"「 **ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ** »\n\n{prompt}"), reply_markup=markup)
+        await cb.answer()
+
+    @bot.on_callback_query(filters.regex("^add_acc_cancel$"))
+    async def cb_add_account_cancel(client: Client, cb: CallbackQuery):
+        await _cleanup_pending(cb.from_user.id)
+        await cb.message.reply_text(q_wrap("✦ ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ ᴄᴀɴᴄᴇʟʟᴇᴅ."))
+        await cb.answer("Cancelled")
+
+    @bot.on_message(filters.private & filters.text & ~filters.command(["start", "help", "fsub", "account_list"]))
+    async def handle_add_account_inputs(client: Client, message: Message):
+        user_id = message.from_user.id
+        state = PENDING_LOGINS.get(user_id)
+        if not state:
+            return
+
+        text = (message.text or "").strip()
+        step = state.get("step")
+
+        try:
+            if step == "session":
+                ub = Client(
+                    name=f"ub_{user_id}_{int(time.time())}",
+                    api_id=int(config.API_ID),
+                    api_hash=config.API_HASH,
+                    session_string=text,
+                    in_memory=True,
+                )
+                await ub.start()
+                me = await ub.get_me()
+                ACTIVE_CLIENTS[me.id] = ub
+                attach_all_userbot_handlers(ub)
+                await _save_account_record(user_id, text, "pyrogram", phone=getattr(me, "phone_number", None))
+                PENDING_LOGINS.pop(user_id, None)
+                await message.reply_text(
+                    q_wrap(f"「 **ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ** »\n\n✦ `{me.first_name}` (`{me.id}`)")
+                )
+
+            elif step == "phone":
+                ub = Client(
+                    name=f"ub_{user_id}_{int(time.time())}",
+                    api_id=int(config.API_ID),
+                    api_hash=config.API_HASH,
+                    in_memory=True,
+                )
+                await ub.connect()
+                sent_code = await ub.send_code(text)
+                state.update(
+                    {
+                        "step": "otp",
+                        "phone": text,
+                        "phone_code_hash": sent_code.phone_code_hash,
+                        "client": ub,
+                    }
+                )
+                await message.reply_text(
+                    q_wrap("✦ ᴏᴛᴘ ꜱᴇɴᴛ. ꜱᴇɴᴅ ᴛʜᴇ ᴄᴏᴅᴇ (ᴇ.ɢ. `1 2 3 4 5` ᴏʀ `12345`).")
+                )
+
+            elif step == "otp":
+                ub: Client = state["client"]
+                code = text.replace(" ", "").replace("-", "")
+                try:
+                    await ub.sign_in(state["phone"], state["phone_code_hash"], code)
+                except SessionPasswordNeeded:
+                    state["step"] = "2fa"
+                    return await message.reply_text(q_wrap("✦ 2ꜰᴀ ᴇɴᴀʙʟᴇᴅ. ꜱᴇɴᴅ ʏᴏᴜʀ ᴄʟᴏᴜᴅ ᴘᴀꜱꜱᴡᴏʀᴅ."))
+
+                session_str = await ub.export_session_string()
+                me = await ub.get_me()
+                ACTIVE_CLIENTS[me.id] = ub
+                attach_all_userbot_handlers(ub)
+                await _save_account_record(user_id, session_str, "phone", phone=state["phone"])
+                PENDING_LOGINS.pop(user_id, None)
+                await message.reply_text(
+                    q_wrap(f"「 **ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ** »\n\n✦ `{me.first_name}` (`{me.id}`)")
+                )
+
+            elif step == "2fa":
+                ub: Client = state["client"]
+                await ub.check_password(text)
+                session_str = await ub.export_session_string()
+                me = await ub.get_me()
+                ACTIVE_CLIENTS[me.id] = ub
+                attach_all_userbot_handlers(ub)
+                await _save_account_record(user_id, session_str, "phone_2fa", phone=state["phone"])
+                PENDING_LOGINS.pop(user_id, None)
+                await message.reply_text(
+                    q_wrap(f"「 **ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ** »\n\n✦ `{me.first_name}` (`{me.id}`)")
+                )
+
+        except (PhoneNumberInvalid, PhoneCodeInvalid, PhoneCodeExpired) as e:
+            await message.reply_text(q_wrap(f"✦ ʟᴏɢɪɴ ᴇʀʀᴏʀ: `{type(e).__name__}`. ᴛʀʏ `/start` ᴀɢᴀɪɴ."))
+            await _cleanup_pending(user_id)
+        except FloodWait as e:
+            await message.reply_text(q_wrap(f"✦ ꜰʟᴏᴏᴅᴡᴀɪᴛ: `{e.value}s`. ᴡᴀɪᴛ ʙᴇꜰᴏʀᴇ ʀᴇᴛʀʏ."))
+            await _cleanup_pending(user_id)
+        except Exception as e:
+            log_ub_error("add_account_flow", e)
+            await message.reply_text(q_wrap(f"✦ ꜰᴀɪʟᴇᴅ: `{type(e).__name__}`"))
+            await _cleanup_pending(user_id)
+
+
 def attach_all_userbot_handlers(ub: Client):
+    # --- PER-GROUP REALCHAT TOGGLE ---
+    @ub.on_message(filters.command("realchaton", prefixes=".") & filters.me & filters.group)
+    async def cn_realchat_on(client, message):
+        try:
+            chat_id = message.chat.id
+            chats = _get_realchat_chats()
+            chats.add(chat_id)
+            await message.edit_text(
+                q_wrap(f"「 **ʀᴇᴀʟᴄʜᴀᴛ ᴏɴ** »\n\n✦ ɪꜱ ɢʀᴏᴜᴘ (`{chat_id}`) ᴍᴇɪɴ ᴀᴄᴛɪᴠᴇ ʜᴏ ɢᴀʏᴀ.")
+            )
+        except Exception as e:
+            log_ub_error("realchaton", e)
+
+    @ub.on_message(filters.command("realchatoff", prefixes=".") & filters.me & filters.group)
+    async def cn_realchat_off(client, message):
+        try:
+            chat_id = message.chat.id
+            chats = _get_realchat_chats()
+            chats.discard(chat_id)
+            await message.edit_text(
+                q_wrap(f"「 **ʀᴇᴀʟᴄʜᴀᴛ ᴏꜰꜰ** »\n\n✦ ɪꜱ ɢʀᴏᴜᴘ (`{chat_id}`) ᴍᴇɪɴ ʙᴀɴᴅ ʜᴏ ɢᴀʏᴀ.")
+            )
+        except Exception as e:
+            log_ub_error("realchatoff", e)
+
     # --- ASSISTANT / USERBOT .HELP MENU ---
     @ub.on_message(filters.command("help", prefixes=".") & filters.me)
     async def ub_help_menu(client, message):
@@ -876,6 +1126,41 @@ def attach_all_userbot_handlers(ub: Client):
             await message.edit_text(q_wrap("「 **ʀᴇsᴛᴀʀᴛɪɴɢ ᴜsᴇʀʙᴏᴛ** »\n\n✦ sᴇssɪᴏɴ ʀᴇʟᴏᴀᴅ ʜᴏ ʀᴀʜᴀ ʜᴀɪ..."))
         except Exception as e:
             log_ub_error("restart", e)
+
+    # Per-group RealChat Watcher (replies tagged to incoming group members)
+    @ub.on_message(filters.group & ~filters.me & filters.text)
+    async def group_realchat_watcher(client, message):
+        chat_id = message.chat.id
+        if chat_id not in _get_realchat_chats():
+            return
+        if not message.from_user or message.from_user.is_bot:
+            return
+        if message.text.startswith("."):
+            return
+
+        lock = REALCHAT_LOCKS.setdefault(chat_id, asyncio.Lock())
+        async with lock:
+            if chat_id not in _get_realchat_chats():
+                return
+            now = time.monotonic()
+            if now - REALCHAT_LAST_REPLY.get(chat_id, 0.0) < 6.0:
+                return
+            try:
+                await asyncio.sleep(random.uniform(1.5, 3.5))
+                if chat_id not in _get_realchat_chats():
+                    return
+                reply_text = _build_girl_reply(message.text)
+                await client.send_message(
+                    chat_id,
+                    reply_text,
+                    reply_to_message_id=message.id,
+                    disable_web_page_preview=True,
+                )
+                REALCHAT_LAST_REPLY[chat_id] = time.monotonic()
+            except FloodWait as e:
+                await asyncio.sleep(int(getattr(e, "value", 5)) + 3)
+            except Exception as e:
+                log_ub_error("realchat_watcher", e)
 
     # Incoming Auto-Reply & Anti-Forward Watcher
     @ub.on_message(filters.private & ~filters.me)
