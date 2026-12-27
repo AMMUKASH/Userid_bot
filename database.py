@@ -1,7 +1,11 @@
 from motor.motor_asyncio import AsyncIOMotorClient
 import config
 
-mongo_client = AsyncIOMotorClient(config.MONGO_URL, serverSelectionTimeoutMS=10000)
+_mongo_url = (getattr(config, "MONGO_URL", "") or "").strip()
+if not _mongo_url:
+    raise RuntimeError("MONGO_URL is empty. Set MONGO_URL in Render Environment variables.")
+
+mongo_client = AsyncIOMotorClient(_mongo_url, serverSelectionTimeoutMS=10000)
 db = mongo_client[config.DB_NAME]
 
 accounts_col = db["accounts"]
@@ -30,6 +34,8 @@ UB_STATE = {
     "autoseen": False,
     "nightmode": False,
     "tag_active": False,
+    "realchat_chats": set(),
+    "accounts": [],
 }
 
 
@@ -46,10 +52,17 @@ async def get_all_users():
     return await cursor.to_list(length=None)
 
 
-async def save_account(acc_data: dict):
+async def save_account(acc_data: dict | None = None, **kwargs):
+    if acc_data is None:
+        acc_data = kwargs
+    user_id = acc_data.get("user_id") or acc_data.get("owner_id")
+    if user_id is None:
+        raise ValueError("save_account requires 'user_id' or 'owner_id'.")
+
+    payload = {**acc_data, "user_id": user_id}
     await accounts_col.update_one(
-        {"user_id": acc_data["user_id"]},
-        {"$set": acc_data},
+        {"user_id": user_id},
+        {"$set": payload},
         upsert=True,
     )
 
