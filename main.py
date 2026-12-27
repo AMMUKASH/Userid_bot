@@ -1,8 +1,17 @@
 import asyncio
 import os
+import sys
+from pathlib import Path
+
 from aiohttp import web
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, Message
+
+ROOT_DIR = Path(__file__).resolve().parent
+PARENT_DIR = ROOT_DIR.parent
+for p in (str(ROOT_DIR), str(PARENT_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 import config
 from handlers.account import register_add_account_handlers
