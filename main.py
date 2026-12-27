@@ -79,9 +79,14 @@ async def send_start_message(target: Message, edit: bool = False):
     await target.reply_text(text=caption, reply_markup=markup)
 
 
+@app.on_message(filters.private & filters.command("start"), group=-1)
+async def cmd_start_debug(client: Client, message: Message):
+    print(f"PING /start received: chat={message.chat.id} user={message.from_user.id}", flush=True)
+    message.continue_propagation()
+
+
 @app.on_message(filters.private & filters.command("start"))
 async def cmd_start(client: Client, message: Message):
-    print(f"DEBUG /start from {message.from_user.id}", flush=True)
     try:
         await send_start_message(message, edit=False)
     except Exception as e:
@@ -170,6 +175,7 @@ async def cb_acc_page(client: Client, cb: CallbackQuery):
 
 
 async def restore_saved_userbots():
+    await asyncio.sleep(3)
     try:
         accounts = await get_all_accounts()
     except Exception as e:
@@ -196,6 +202,7 @@ async def restore_saved_userbots():
             ACTIVE_CLIENTS[me.id] = ub
             attach_all_userbot_handlers(ub)
             print(f"Restored userbot: {me.id}", flush=True)
+            await asyncio.sleep(0.5)
         except Exception as e:
             print(f"WARN failed to restore account {user_id}: {type(e).__name__}: {e}", flush=True)
 
