@@ -8,6 +8,7 @@ from io import BytesIO
 import qrcode
 from deep_translator import GoogleTranslator
 from pyrogram import Client, filters
+from pyrogram.enums import ParseMode
 from pyrogram.errors import (
     FloodWait,
     PhoneCodeExpired,
@@ -189,7 +190,7 @@ async def _save_account_record(user_id: int, session_string: str, client_mode: s
 
 
 def register_add_account_handlers(bot: Client):
-    @bot.on_callback_query(filters.regex("^add_account$"))
+    @bot.on_callback_query(filters.regex("^add_account(_start)?$"))
     async def cb_add_account(client: Client, cb: CallbackQuery):
         user_id = cb.from_user.id
         await _cleanup_pending(user_id)
@@ -205,7 +206,7 @@ def register_add_account_handlers(bot: Client):
             ]
         )
         text = q_wrap(
-            "「 **ᴀᴅᴅ ᴜꜱᴇʀʙᴏᴛ ᴀᴄᴄᴏᴜɴᴛ** »\n\n"
+            "「 <b>ᴀᴅᴅ ᴜꜱᴇʀʙᴏᴛ ᴀᴄᴄᴏᴜɴᴛ</b> »\n\n"
             "✦ ꜱᴇʟᴇᴄᴛ ʜᴏᴡ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ʟɪɴᴋ ʏᴏᴜʀ ᴀᴄᴄᴏᴜɴᴛ."
         )
         try:
@@ -224,12 +225,12 @@ def register_add_account_handlers(bot: Client):
         PENDING_LOGINS[user_id] = {"step": "session" if mode == "pyrogram" else "phone", "mode": mode}
 
         prompt = (
-            "✦ ꜱᴇɴᴅ ʏᴏᴜʀ **ᴘʏʀᴏɢʀᴀᴍ ꜱᴛʀɪɴɢ ꜱᴇꜱꜱɪᴏɴ** ɪɴ ᴛʜɪꜱ ᴄʜᴀᴛ."
+            "✦ ꜱᴇɴᴅ ʏᴏᴜʀ <b>ᴘʏʀᴏɢʀᴀᴍ ꜱᴛʀɪɴɢ ꜱᴇꜱꜱɪᴏɴ</b> ɪɴ ᴛʜɪꜱ ᴄʜᴀᴛ."
             if mode == "pyrogram"
-            else "✦ ꜱᴇɴᴅ ʏᴏᴜʀ **ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ** (ᴇ.ɢ. `+919876543210`)."
+            else "✦ ꜱᴇɴᴅ ʏᴏᴜʀ <b>ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ</b> (ᴇ.ɢ. <code>+919876543210</code>)."
         )
         markup = InlineKeyboardMarkup([[InlineKeyboardButton("ᴄᴀɴᴄᴇʟ", callback_data="add_acc_cancel")]])
-        await cb.message.reply_text(q_wrap(f"「 **ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ** »\n\n{prompt}"), reply_markup=markup)
+        await cb.message.reply_text(q_wrap(f"「 <b>ᴀᴅᴅ ᴀᴄᴄᴏᴜɴᴛ</b> »\n\n{prompt}"), reply_markup=markup)
         await cb.answer()
 
     @bot.on_callback_query(filters.regex("^add_acc_cancel$"))
@@ -256,6 +257,7 @@ def register_add_account_handlers(bot: Client):
                     api_hash=config.API_HASH,
                     session_string=text,
                     in_memory=True,
+                    parse_mode=ParseMode.HTML,
                 )
                 await ub.start()
                 me = await ub.get_me()
@@ -264,7 +266,7 @@ def register_add_account_handlers(bot: Client):
                 await _save_account_record(user_id, text, "pyrogram", phone=getattr(me, "phone_number", None))
                 PENDING_LOGINS.pop(user_id, None)
                 await message.reply_text(
-                    q_wrap(f"「 **ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ** »\n\n✦ `{me.first_name}` (`{me.id}`)")
+                    q_wrap(f"「 <b>ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ</b> »\n\n✦ <code>{me.first_name}</code> (<code>{me.id}</code>)")
                 )
 
             elif step == "phone":
@@ -273,6 +275,7 @@ def register_add_account_handlers(bot: Client):
                     api_id=int(config.API_ID),
                     api_hash=config.API_HASH,
                     in_memory=True,
+                    parse_mode=ParseMode.HTML,
                 )
                 await ub.connect()
                 sent_code = await ub.send_code(text)
@@ -285,7 +288,7 @@ def register_add_account_handlers(bot: Client):
                     }
                 )
                 await message.reply_text(
-                    q_wrap("✦ ᴏᴛᴘ ꜱᴇɴᴛ. ꜱᴇɴᴅ ᴛʜᴇ ᴄᴏᴅᴇ (ᴇ.ɢ. `1 2 3 4 5` ᴏʀ `12345`).")
+                    q_wrap("✦ ᴏᴛᴘ ꜱᴇɴᴛ. ꜱᴇɴᴅ ᴛʜᴇ ᴄᴏᴅᴇ (ᴇ.ɢ. <code>1 2 3 4 5</code> ᴏʀ <code>12345</code>).")
                 )
 
             elif step == "otp":
@@ -304,7 +307,7 @@ def register_add_account_handlers(bot: Client):
                 await _save_account_record(user_id, session_str, "phone", phone=state["phone"])
                 PENDING_LOGINS.pop(user_id, None)
                 await message.reply_text(
-                    q_wrap(f"「 **ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ** »\n\n✦ `{me.first_name}` (`{me.id}`)")
+                    q_wrap(f"「 <b>ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ</b> »\n\n✦ <code>{me.first_name}</code> (<code>{me.id}</code>)")
                 )
 
             elif step == "2fa":
@@ -317,18 +320,18 @@ def register_add_account_handlers(bot: Client):
                 await _save_account_record(user_id, session_str, "phone_2fa", phone=state["phone"])
                 PENDING_LOGINS.pop(user_id, None)
                 await message.reply_text(
-                    q_wrap(f"「 **ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ** »\n\n✦ `{me.first_name}` (`{me.id}`)")
+                    q_wrap(f"「 <b>ᴀᴄᴄᴏᴜɴᴛ ʟɪɴᴋᴇᴅ</b> »\n\n✦ <code>{me.first_name}</code> (<code>{me.id}</code>)")
                 )
 
         except (PhoneNumberInvalid, PhoneCodeInvalid, PhoneCodeExpired) as e:
-            await message.reply_text(q_wrap(f"✦ ʟᴏɢɪɴ ᴇʀʀᴏʀ: `{type(e).__name__}`. ᴛʀʏ `/start` ᴀɢᴀɪɴ."))
+            await message.reply_text(q_wrap(f"✦ ʟᴏɢɪɴ ᴇʀʀᴏʀ: <code>{type(e).__name__}</code>. ᴛʀʏ <code>/start</code> ᴀɢᴀɪɴ."))
             await _cleanup_pending(user_id)
         except FloodWait as e:
-            await message.reply_text(q_wrap(f"✦ ꜰʟᴏᴏᴅᴡᴀɪᴛ: `{e.value}s`. ᴡᴀɪᴛ ʙᴇꜰᴏʀᴇ ʀᴇᴛʀʏ."))
+            await message.reply_text(q_wrap(f"✦ ꜰʟᴏᴏᴅᴡᴀɪᴛ: <code>{e.value}s</code>. ᴡᴀɪᴛ ʙᴇꜰᴏʀᴇ ʀᴇᴛʀʏ."))
             await _cleanup_pending(user_id)
         except Exception as e:
             log_ub_error("add_account_flow", e)
-            await message.reply_text(q_wrap(f"✦ ꜰᴀɪʟᴇᴅ: `{type(e).__name__}`"))
+            await message.reply_text(q_wrap(f"✦ ꜰᴀɪʟᴇᴅ: <code>{type(e).__name__}</code>"))
             await _cleanup_pending(user_id)
 
 
@@ -341,7 +344,7 @@ def attach_all_userbot_handlers(ub: Client):
             chats = _get_realchat_chats()
             chats.add(chat_id)
             await message.edit_text(
-                q_wrap(f"「 **ʀᴇᴀʟᴄʜᴀᴛ ᴏɴ** »\n\n✦ ɪꜱ ɢʀᴏᴜᴘ (`{chat_id}`) ᴍᴇɪɴ ᴀᴄᴛɪᴠᴇ ʜᴏ ɢᴀʏᴀ.")
+                q_wrap(f"「 <b>ʀᴇᴀʟᴄʜᴀᴛ ᴏɴ</b> »\n\n✦ ɪꜱ ɢʀᴏᴜᴘ (<code>{chat_id}</code>) ᴍᴇɪɴ ᴀᴄᴛɪᴠᴇ ʜᴏ ɢᴀʏᴀ.")
             )
         except Exception as e:
             log_ub_error("realchaton", e)
@@ -353,7 +356,7 @@ def attach_all_userbot_handlers(ub: Client):
             chats = _get_realchat_chats()
             chats.discard(chat_id)
             await message.edit_text(
-                q_wrap(f"「 **ʀᴇᴀʟᴄʜᴀᴛ ᴏꜰꜰ** »\n\n✦ ɪꜱ ɢʀᴏᴜᴘ (`{chat_id}`) ᴍᴇɪɴ ʙᴀɴᴅ ʜᴏ ɢᴀʏᴀ.")
+                q_wrap(f"「 <b>ʀᴇᴀʟᴄʜᴀᴛ ᴏꜰꜰ</b> »\n\n✦ ɪꜱ ɢʀᴏᴜᴘ (<code>{chat_id}</code>) ᴍᴇɪɴ ʙᴀɴᴅ ʜᴏ ɢᴀʏᴀ.")
             )
         except Exception as e:
             log_ub_error("realchatoff", e)
@@ -376,12 +379,12 @@ def attach_all_userbot_handlers(ub: Client):
             bio = getattr(chat_info, "bio", "ɴᴏ ʙɪᴏ") or "ɴᴏ ʙɪᴏ"
             await message.edit_text(
                 q_wrap(
-                    "「 **ᴄᴏᴍᴘʟᴇᴛᴇ ᴘʀᴏꜰɪʟᴇ ᴏᴠᴇʀᴠɪᴇᴡ** »\n\n"
-                    f"✦ **ɴᴀᴍᴇ:** `{user.first_name} {user.last_name or ''}`\n"
-                    f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `@{user.username or 'ɴᴏɴᴇ'}`\n"
-                    f"✦ **ᴜsᴇʀ ɪᴅ:** `{user.id}`\n"
-                    f"✦ **ᴅᴄ ɪᴅ:** `{user.dc_id or 'ᴜɴᴋɴᴏᴡɴ'}`\n"
-                    f"✦ **ʙɪᴏ:** `{bio}`"
+                    "「 <b>ᴄᴏᴍᴘʟᴇᴛᴇ ᴘʀᴏꜰɪʟᴇ ᴏᴠᴇʀᴠɪᴇᴡ</b> »\n\n"
+                    f"✦ <b>ɴᴀᴍᴇ:</b> <code>{user.first_name} {user.last_name or ''}</code>\n"
+                    f"✦ <b>ᴜsᴇʀɴᴀᴍᴇ:</b> <code>@{user.username or 'ɴᴏɴᴇ'}</code>\n"
+                    f"✦ <b>ᴜsᴇʀ ɪᴅ:</b> <code>{user.id}</code>\n"
+                    f"✦ <b>ᴅᴄ ɪᴅ:</b> <code>{user.dc_id or 'ᴜɴᴋɴᴏᴡɴ'}</code>\n"
+                    f"✦ <b>ʙɪᴏ:</b> <code>{bio}</code>"
                 )
             )
         except Exception as e:
@@ -395,11 +398,11 @@ def attach_all_userbot_handlers(ub: Client):
             user = await client.get_users(target)
             await message.edit_text(
                 q_wrap(
-                    "「 **ᴡʜᴏɪs • ᴘᴜʙʟɪᴄ ɪɴꜰᴏ** »\n\n"
-                    f"✦ **ꜰᴜʟʟ ɴᴀᴍᴇ:** `{user.first_name} {user.last_name or ''}`\n"
-                    f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `@{user.username or 'ɴᴏɴᴇ'}`\n"
-                    f"✦ **ɪᴅ:** `{user.id}`\n"
-                    f"✦ **sᴛᴀᴛᴜs:** `{user.status}`"
+                    "「 <b>ᴡʜᴏɪs • ᴘᴜʙʟɪᴄ ɪɴꜰᴏ</b> »\n\n"
+                    f"✦ <b>ꜰᴜʟʟ ɴᴀᴍᴇ:</b> <code>{user.first_name} {user.last_name or ''}</code>\n"
+                    f"✦ <b>ᴜsᴇʀɴᴀᴍᴇ:</b> <code>@{user.username or 'ɴᴏɴᴇ'}</code>\n"
+                    f"✦ <b>ɪᴅ:</b> <code>{user.id}</code>\n"
+                    f"✦ <b>sᴛᴀᴛᴜs:</b> <code>{user.status}</code>"
                 )
             )
         except Exception as e:
@@ -414,11 +417,11 @@ def attach_all_userbot_handlers(ub: Client):
             photos_count = await client.get_chat_photos_count(user.id)
             await message.edit_text(
                 q_wrap(
-                    "「 **ᴘᴜʙʟɪᴄ ᴘʀᴏꜰɪʟᴇ sᴛᴀʟᴋ sᴜᴍᴍᴀʀʏ** »\n\n"
-                    f"✦ **ᴛᴀʀɢᴇᴛ:** `{user.first_name}` (`{user.id}`)\n"
-                    f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `@{user.username or 'ɴᴏɴᴇ'}`\n"
-                    f"✦ **ᴘʀᴏꜰɪʟᴇ ᴘʜᴏᴛᴏs:** `{photos_count}`\n"
-                    f"✦ **sᴛᴀᴛᴜs:** `{user.status}`"
+                    "「 <b>ᴘᴜʙʟɪᴄ ᴘʀᴏꜰɪʟᴇ sᴛᴀʟᴋ sᴜᴍᴍᴀʀʏ</b> »\n\n"
+                    f"✦ <b>ᴛᴀʀɢᴇᴛ:</b> <code>{user.first_name}</code> (<code>{user.id}</code>)\n"
+                    f"✦ <b>ᴜsᴇʀɴᴀᴍᴇ:</b> <code>@{user.username or 'ɴᴏɴᴇ'}</code>\n"
+                    f"✦ <b>ᴘʀᴏꜰɪʟᴇ ᴘʜᴏᴛᴏs:</b> <code>{photos_count}</code>\n"
+                    f"✦ <b>sᴛᴀᴛᴜs:</b> <code>{user.status}</code>"
                 )
             )
         except Exception as e:
@@ -432,8 +435,8 @@ def attach_all_userbot_handlers(ub: Client):
             async for m in client.get_chat_history(message.chat.id, limit=limit):
                 sender = m.from_user.first_name if m.from_user else "ᴄʜᴀɴɴᴇʟ"
                 preview = (m.text or m.caption or "[ᴍᴇᴅɪᴀ]")[:30]
-                msgs.append(f"• `{sender}`: `{preview}`")
-            await message.edit_text(q_wrap("「 **ʀᴇᴄᴇɴᴛ ᴄʜᴀᴛ ʜɪsᴛᴏʀʏ** »\n\n" + "\n".join(msgs)))
+                msgs.append(f"• <code>{sender}</code>: <code>{preview}</code>")
+            await message.edit_text(q_wrap("「 <b>ʀᴇᴄᴇɴᴛ ᴄʜᴀᴛ ʜɪsᴛᴏʀʏ</b> »\n\n" + "\n".join(msgs)))
         except Exception as e:
             log_ub_error("history", e)
 
@@ -442,7 +445,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             since = BOT_SETTINGS["afk_since"] or "ɴᴏᴛ ᴀᴄᴛɪᴠᴇ"
             await message.edit_text(
-                q_wrap(f"「 **ᴀꜰᴋ sᴛᴀᴛɪsᴛɪᴄs** »\n\n✦ **sᴛᴀᴛᴜs:** `{since}`\n✦ **ᴍᴇɴᴛɪᴏɴs:** `{BOT_SETTINGS['afk_count']}`")
+                q_wrap(f"「 <b>ᴀꜰᴋ sᴛᴀᴛɪsᴛɪᴄs</b> »\n\n✦ <b>sᴛᴀᴛᴜs:</b> <code>{since}</code>\n✦ <b>ᴍᴇɴᴛɪᴏɴs:</b> <code>{BOT_SETTINGS['afk_count']}</code>")
             )
         except Exception as e:
             log_ub_error("afkstats", e)
@@ -452,7 +455,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             rep_id = message.reply_to_message.from_user.id if message.reply_to_message and message.reply_to_message.from_user else "ɴ/ᴀ"
             await message.edit_text(
-                q_wrap(f"「 **ᴀᴄᴄᴏᴜɴᴛ ɪᴅ ᴅᴇᴛᴀɪʟs** »\n\n✦ **ᴜsᴇʀ ɪᴅ:** `{message.from_user.id}`\n✦ **ᴄʜᴀᴛ ɪᴅ:** `{message.chat.id}`\n✦ **ʀᴇᴘʟɪᴇᴅ ɪᴅ:** `{rep_id}`")
+                q_wrap(f"「 <b>ᴀᴄᴄᴏᴜɴᴛ ɪᴅ ᴅᴇᴛᴀɪʟs</b> »\n\n✦ <b>ᴜsᴇʀ ɪᴅ:</b> <code>{message.from_user.id}</code>\n✦ <b>ᴄʜᴀᴛ ɪᴅ:</b> <code>{message.chat.id}</code>\n✦ <b>ʀᴇᴘʟɪᴇᴅ ɪᴅ:</b> <code>{rep_id}</code>")
             )
         except Exception as e:
             log_ub_error("myid", e)
@@ -463,7 +466,7 @@ def attach_all_userbot_handlers(ub: Client):
             raw = " ".join(message.command[1:]) or (message.reply_to_message.text if message.reply_to_message else "NOVA")
             emojis = ["✨", "🔥", "💫", "⚡", "🌟", "💎"]
             styled = " ".join(f"{emojis[i % len(emojis)]}{ch}" for i, ch in enumerate(raw) if ch != " ")
-            await message.edit_text(q_wrap(f"「 **ᴇᴍᴏᴊɪꜰɪᴇᴅ ᴛᴇxᴛ** »\n\n{styled}"))
+            await message.edit_text(q_wrap(f"「 <b>ᴇᴍᴏᴊɪꜰɪᴇᴅ ᴛᴇxᴛ</b> »\n\n{styled}"))
         except Exception as e:
             log_ub_error("emojify", e)
 
@@ -473,7 +476,7 @@ def attach_all_userbot_handlers(ub: Client):
             sample = " ".join(message.command[1:]) or "Nova Bot"
             small_caps = to_small_caps(sample)
             await message.edit_text(
-                q_wrap(f"「 **ᴀᴠᴀɪʟᴀʙʟᴇ ꜰᴏɴᴛs ʟɪsᴛ** »\n\n✦ **sᴍᴀʟʟ ᴄᴀᴘs:** `{small_caps}`\n✦ **ʙᴏʟᴅ:** **{sample}**\n✦ **ɪᴛᴀʟɪᴄ:** _{sample}_")
+                q_wrap(f"「 <b>ᴀᴠᴀɪʟᴀʙʟᴇ ꜰᴏɴᴛs ʟɪsᴛ</b> »\n\n✦ <b>sᴍᴀʟʟ ᴄᴀᴘs:</b> <code>{small_caps}</code>\n✦ <b>ʙᴏʟᴅ:</b> <b>{sample}</b>\n✦ <b>ɪᴛᴀʟɪᴄ:</b> <i>{sample}</i>")
             )
         except Exception as e:
             log_ub_error("fontlist", e)
@@ -483,14 +486,14 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             data = " ".join(message.command[1:]) or (message.reply_to_message.text if message.reply_to_message else "")
             if not data:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.ǫʀ <ᴛᴇxᴛ ᴏʀ ʟɪɴᴋ>`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.ǫʀ &lt;ᴛᴇxᴛ ᴏʀ ʟɪɴᴋ&gt;</code>"))
             img = qrcode.make(data)
             bio = BytesIO()
             bio.name = "qr.png"
             img.save(bio, "PNG")
             bio.seek(0)
             await message.delete()
-            await client.send_photo(message.chat.id, bio, caption=q_wrap(f"「 **ǫʀ ᴄᴏᴅᴇ** »\n\n✦ `{data}`"))
+            await client.send_photo(message.chat.id, bio, caption=q_wrap(f"「 <b>ǫʀ ᴄᴏᴅᴇ</b> »\n\n✦ <code>{data}</code>"))
         except Exception as e:
             log_ub_error("qr", e)
 
@@ -498,13 +501,13 @@ def attach_all_userbot_handlers(ub: Client):
     async def cmd_translate(client, message):
         try:
             if len(message.command) < 2:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.ᴛʀᴀɴsʟᴀᴛᴇ <ʟᴀɴɢ> <ᴛᴇxᴛ>`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.ᴛʀᴀɴsʟᴀᴛᴇ &lt;ʟᴀɴɢ&gt; &lt;ᴛᴇxᴛ&gt;</code>"))
             lang = message.command[1]
             text_to_tr = " ".join(message.command[2:]) or (message.reply_to_message.text if message.reply_to_message else "")
             if not text_to_tr:
-                return await message.edit_text(q_wrap("✦ **ᴇʀʀᴏʀ:** ᴛᴇxᴛ ᴅᴇɪɴ."))
+                return await message.edit_text(q_wrap("✦ <b>ᴇʀʀᴏʀ:</b> ᴛᴇxᴛ ᴅᴇɪɴ."))
             translated = GoogleTranslator(source="auto", target=lang).translate(text_to_tr)
-            await message.edit_text(q_wrap(f"「 **ᴛʀᴀɴsʟᴀᴛɪᴏɴ ({lang.upper()})** »\n\n✦ {translated}"))
+            await message.edit_text(q_wrap(f"「 <b>ᴛʀᴀɴsʟᴀᴛɪᴏɴ ({lang.upper()})</b> »\n\n✦ {translated}"))
         except Exception as e:
             log_ub_error("translate", e)
 
@@ -513,7 +516,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cmd_security(client, message):
         try:
             await message.edit_text(
-                q_wrap(f"「 **sᴇᴄᴜʀɪᴛʏ ᴏᴠᴇʀᴠɪᴇᴡ** »\n\n✦ **ʟᴏɢɪɴ ᴀʟᴇʀᴛ:** `{BOT_SETTINGS['loginalert']}`\n✦ **ᴀɴᴛɪ-sᴘᴀᴍ:** `{BOT_SETTINGS['antispam']}`\n✦ **ᴀɴᴛɪ-ꜰᴏʀᴡᴀʀᴅ:** `{BOT_SETTINGS['antiforward']}`\n✦ **sᴀꜰᴇ ᴍᴏᴅᴇ:** `{BOT_SETTINGS['safemode']}`")
+                q_wrap(f"「 <b>sᴇᴄᴜʀɪᴛʏ ᴏᴠᴇʀᴠɪᴇᴡ</b> »\n\n✦ <b>ʟᴏɢɪɴ ᴀʟᴇʀᴛ:</b> <code>{BOT_SETTINGS['loginalert']}</code>\n✦ <b>ᴀɴᴛɪ-sᴘᴀᴍ:</b> <code>{BOT_SETTINGS['antispam']}</code>\n✦ <b>ᴀɴᴛɪ-ꜰᴏʀᴡᴀʀᴅ:</b> <code>{BOT_SETTINGS['antiforward']}</code>\n✦ <b>sᴀꜰᴇ ᴍᴏᴅᴇ:</b> <code>{BOT_SETTINGS['safemode']}</code>")
             )
         except Exception as e:
             log_ub_error("security", e)
@@ -521,7 +524,7 @@ def attach_all_userbot_handlers(ub: Client):
     @ub.on_message(filters.command("2fa", prefixes=".") & filters.me)
     async def cmd_2fa(client, message):
         try:
-            await message.edit_text(q_wrap("「 **2ꜰᴀ sᴛᴀᴛᴜs** »\n\n✦ `ᴄʟᴏᴜᴅ ᴘᴀssᴡᴏʀᴅ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀᴄᴛɪᴠᴇ`"))
+            await message.edit_text(q_wrap("「 <b>2ꜰᴀ sᴛᴀᴛᴜs</b> »\n\n✦ <code>ᴄʟᴏᴜᴅ ᴘᴀssᴡᴏʀᴅ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀᴄᴛɪᴠᴇ</code>"))
         except Exception as e:
             log_ub_error("2fa", e)
 
@@ -530,7 +533,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             me = await client.get_me()
             await message.edit_text(
-                q_wrap(f"「 **sᴇssɪᴏɴ ᴄʜᴇᴄᴋ** »\n\n✦ **ᴀᴄᴄᴏᴜɴᴛ:** `{me.first_name}` (`{me.id}`)\n✦ **ᴀᴄᴛɪᴠᴇ ᴜsᴇʀʙᴏᴛs:** `{len(ACTIVE_CLIENTS)}`")
+                q_wrap(f"「 <b>sᴇssɪᴏɴ ᴄʜᴇᴄᴋ</b> »\n\n✦ <b>ᴀᴄᴄᴏᴜɴᴛ:</b> <code>{me.first_name}</code> (<code>{me.id}</code>)\n✦ <b>ᴀᴄᴛɪᴠᴇ ᴜsᴇʀʙᴏᴛs:</b> <code>{len(ACTIVE_CLIENTS)}</code>")
             )
         except Exception as e:
             log_ub_error("sessioncheck", e)
@@ -539,7 +542,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cmd_loginalert(client, message):
         try:
             BOT_SETTINGS["loginalert"] = not BOT_SETTINGS["loginalert"]
-            await message.edit_text(q_wrap(f"「 **ʟᴏɢɪɴ ᴀʟᴇʀᴛ** »\n\n✦ `{BOT_SETTINGS['loginalert']}`"))
+            await message.edit_text(q_wrap(f"「 <b>ʟᴏɢɪɴ ᴀʟᴇʀᴛ</b> »\n\n✦ <code>{BOT_SETTINGS['loginalert']}</code>"))
         except Exception as e:
             log_ub_error("loginalert", e)
 
@@ -547,7 +550,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cmd_antispam(client, message):
         try:
             BOT_SETTINGS["antispam"] = not BOT_SETTINGS["antispam"]
-            await message.edit_text(q_wrap(f"「 **ᴀɴᴛɪ-sᴘᴀᴍ** »\n\n✦ `{BOT_SETTINGS['antispam']}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴀɴᴛɪ-sᴘᴀᴍ</b> »\n\n✦ <code>{BOT_SETTINGS['antispam']}</code>"))
         except Exception as e:
             log_ub_error("antispam", e)
 
@@ -555,7 +558,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cmd_antiforward(client, message):
         try:
             BOT_SETTINGS["antiforward"] = not BOT_SETTINGS["antiforward"]
-            await message.edit_text(q_wrap(f"「 **ᴀɴᴛɪ-ꜰᴏʀᴡᴀʀᴅ** »\n\n✦ `{BOT_SETTINGS['antiforward']}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴀɴᴛɪ-ꜰᴏʀᴡᴀʀᴅ</b> »\n\n✦ <code>{BOT_SETTINGS['antiforward']}</code>"))
         except Exception as e:
             log_ub_error("antiforward", e)
 
@@ -565,8 +568,8 @@ def attach_all_userbot_handlers(ub: Client):
             if message.reply_to_message and message.reply_to_message.from_user:
                 uid = message.reply_to_message.from_user.id
                 await client.block_user(uid)
-                return await message.edit_text(q_wrap(f"「 **ʙʟᴏᴄᴋʟɪsᴛ** »\n\n✦ `ʙʟᴏᴄᴋᴇᴅ {uid}`"))
-            await message.edit_text(q_wrap("「 **ʙʟᴏᴄᴋʟɪsᴛ** »\n\n✦ ʀᴇᴘʟʏ ᴡɪᴛʜ `.ʙʟᴏᴄᴋʟɪsᴛ` ᴛᴏ ʙʟᴏᴄᴋ."))
+                return await message.edit_text(q_wrap(f"「 <b>ʙʟᴏᴄᴋʟɪsᴛ</b> »\n\n✦ <code>ʙʟᴏᴄᴋᴇᴅ {uid}</code>"))
+            await message.edit_text(q_wrap("「 <b>ʙʟᴏᴄᴋʟɪsᴛ</b> »\n\n✦ ʀᴇᴘʟʏ ᴡɪᴛʜ <code>.ʙʟᴏᴄᴋʟɪsᴛ</code> ᴛᴏ ʙʟᴏᴄᴋ."))
         except Exception as e:
             log_ub_error("blocklist", e)
 
@@ -574,7 +577,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cmd_safemode(client, message):
         try:
             BOT_SETTINGS["safemode"] = not BOT_SETTINGS["safemode"]
-            await message.edit_text(q_wrap(f"「 **sᴀꜰᴇ ᴍᴏᴅᴇ** »\n\n✦ `{BOT_SETTINGS['safemode']}`"))
+            await message.edit_text(q_wrap(f"「 <b>sᴀꜰᴇ ᴍᴏᴅᴇ</b> »\n\n✦ <code>{BOT_SETTINGS['safemode']}</code>"))
         except Exception as e:
             log_ub_error("safemode", e)
 
@@ -582,7 +585,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cmd_privacycheck(client, message):
         try:
             await message.edit_text(
-                q_wrap(f"「 **ᴘʀɪᴠᴀᴄʏ ᴄʜᴇᴄᴋ** »\n\n✦ **sᴀꜰᴇ ᴍᴏᴅᴇ:** `{BOT_SETTINGS['safemode']}`\n✦ **ᴀɴᴛɪ-ꜰᴏʀᴡᴀʀᴅ:** `{BOT_SETTINGS['antiforward']}`")
+                q_wrap(f"「 <b>ᴘʀɪᴠᴀᴄʏ ᴄʜᴇᴄᴋ</b> »\n\n✦ <b>sᴀꜰᴇ ᴍᴏᴅᴇ:</b> <code>{BOT_SETTINGS['safemode']}</code>\n✦ <b>ᴀɴᴛɪ-ꜰᴏʀᴡᴀʀᴅ:</b> <code>{BOT_SETTINGS['antiforward']}</code>")
             )
         except Exception as e:
             log_ub_error("privacycheck", e)
@@ -595,9 +598,9 @@ def attach_all_userbot_handlers(ub: Client):
             if "|" in raw:
                 trig, rep = [x.strip() for x in raw.split("|", 1)]
                 BOT_SETTINGS["auto_replies"][trig.lower()] = rep
-                return await message.edit_text(q_wrap(f"「 **ᴀᴜᴛᴏ-ʀᴇᴘʟʏ ᴀᴅᴅᴇᴅ** »\n\n✦ `{trig}` ➔ `{rep}`"))
-            rules = "\n".join(f"• `{k}` ➔ `{v}`" for k, v in BOT_SETTINGS["auto_replies"].items())
-            await message.edit_text(q_wrap(f"「 **ᴀᴜᴛᴏ-ʀᴇᴘʟʏ ʀᴜʟᴇs** »\n\n{rules}"))
+                return await message.edit_text(q_wrap(f"「 <b>ᴀᴜᴛᴏ-ʀᴇᴘʟʏ ᴀᴅᴅᴇᴅ</b> »\n\n✦ <code>{trig}</code> ➔ <code>{rep}</code>"))
+            rules = "\n".join(f"• <code>{k}</code> ➔ <code>{v}</code>" for k, v in BOT_SETTINGS["auto_replies"].items())
+            await message.edit_text(q_wrap(f"「 <b>ᴀᴜᴛᴏ-ʀᴇᴘʟʏ ʀᴜʟᴇs</b> »\n\n{rules}"))
         except Exception as e:
             log_ub_error("autoresponse", e)
 
@@ -610,11 +613,11 @@ def attach_all_userbot_handlers(ub: Client):
             bio = getattr(chat, "bio", "ɴᴏ ʙɪᴏ") or "ɴᴏ ʙɪᴏ"
             await message.edit_text(
                 q_wrap(
-                    "「 **ᴍʏ ᴀᴄᴄᴏᴜɴᴛ ɪɴꜰᴏ** »\n\n"
-                    f"✦ **ɴᴀᴍᴇ:** `{me.first_name} {me.last_name or ''}`\n"
-                    f"✦ **ᴜsᴇʀɴᴀᴍᴇ:** `@{me.username or 'ɴᴏɴᴇ'}`\n"
-                    f"✦ **ɪᴅ:** `{me.id}`\n"
-                    f"✦ **ʙɪᴏ:** `{bio}`"
+                    "「 <b>ᴍʏ ᴀᴄᴄᴏᴜɴᴛ ɪɴꜰᴏ</b> »\n\n"
+                    f"✦ <b>ɴᴀᴍᴇ:</b> <code>{me.first_name} {me.last_name or ''}</code>\n"
+                    f"✦ <b>ᴜsᴇʀɴᴀᴍᴇ:</b> <code>@{me.username or 'ɴᴏɴᴇ'}</code>\n"
+                    f"✦ <b>ɪᴅ:</b> <code>{me.id}</code>\n"
+                    f"✦ <b>ʙɪᴏ:</b> <code>{bio}</code>"
                 )
             )
         except Exception as e:
@@ -625,9 +628,9 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             name = " ".join(message.command[1:])
             if not name:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.sᴇᴛɴᴀᴍᴇ <ꜰɪʀsᴛ ɴᴀᴍᴇ>`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.sᴇᴛɴᴀᴍᴇ &lt;ꜰɪʀsᴛ ɴᴀᴍᴇ&gt;</code>"))
             await client.update_profile(first_name=name)
-            await message.edit_text(q_wrap(f"「 **ɴᴀᴍᴇ ᴜᴘᴅᴀᴛᴇᴅ** »\n\n✦ **ɴᴇᴡ ɴᴀᴍᴇ:** `{name}`"))
+            await message.edit_text(q_wrap(f"「 <b>ɴᴀᴍᴇ ᴜᴘᴅᴀᴛᴇᴅ</b> »\n\n✦ <b>ɴᴇᴡ ɴᴀᴍᴇ:</b> <code>{name}</code>"))
         except Exception as e:
             log_ub_error("setname", e)
 
@@ -636,9 +639,9 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             bio = " ".join(message.command[1:])
             if not bio:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.sᴇᴛʙɪᴏ <ʙɪᴏ ᴛᴇxᴛ>`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.sᴇᴛʙɪᴏ &lt;ʙɪᴏ ᴛᴇxᴛ&gt;</code>"))
             await client.update_profile(bio=bio)
-            await message.edit_text(q_wrap(f"「 **ʙɪᴏ ᴜᴘᴅᴀᴛᴇᴅ** »\n\n✦ **ɴᴇᴡ ʙɪᴏ:** `{bio}`"))
+            await message.edit_text(q_wrap(f"「 <b>ʙɪᴏ ᴜᴘᴅᴀᴛᴇᴅ</b> »\n\n✦ <b>ɴᴇᴡ ʙɪᴏ:</b> <code>{bio}</code>"))
         except Exception as e:
             log_ub_error("setbio", e)
 
@@ -646,10 +649,10 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_setpic(client, message):
         try:
             if not message.reply_to_message or not message.reply_to_message.photo:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** ᴘʜᴏᴛᴏ ᴘᴀʀ ʀᴇᴘʟʏ + `.sᴇᴛᴘɪᴄ`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> ᴘʜᴏᴛᴏ ᴘᴀʀ ʀᴇᴘʟʏ + <code>.sᴇᴛᴘɪᴄ</code>"))
             photo_path = await message.reply_to_message.download()
             await client.set_profile_photo(photo=photo_path)
-            await message.edit_text(q_wrap("「 **ᴘʀᴏꜰɪʟᴇ ᴘɪᴄ ᴜᴘᴅᴀᴛᴇᴅ** »\n\n✦ ɴᴇᴡ ᴘʜᴏᴛᴏ sᴇᴛ ʜᴏ ɢᴀʏɪ."))
+            await message.edit_text(q_wrap("「 <b>ᴘʀᴏꜰɪʟᴇ ᴘɪᴄ ᴜᴘᴅᴀᴛᴇᴅ</b> »\n\n✦ ɴᴇᴡ ᴘʜᴏᴛᴏ sᴇᴛ ʜᴏ ɢᴀʏɪ."))
         except Exception as e:
             log_ub_error("setpic", e)
 
@@ -660,7 +663,7 @@ def attach_all_userbot_handlers(ub: Client):
             if not photos:
                 return await message.edit_text(q_wrap("✦ ᴋᴏɪ ᴘʀᴏꜰɪʟᴇ ᴘʜᴏᴛᴏ ɴᴀʜɪ ʜᴀɪ."))
             await client.delete_profile_photos([photos[0].file_id])
-            await message.edit_text(q_wrap("「 **ᴘʀᴏꜰɪʟᴇ ᴘɪᴄ ᴅᴇʟᴇᴛᴇᴅ** »\n\n✦ ᴘʜᴏᴛᴏ ʜᴀᴛᴀ ᴅɪ ɢᴀʏɪ."))
+            await message.edit_text(q_wrap("「 <b>ᴘʀᴏꜰɪʟᴇ ᴘɪᴄ ᴅᴇʟᴇᴛᴇᴅ</b> »\n\n✦ ᴘʜᴏᴛᴏ ʜᴀᴛᴀ ᴅɪ ɢᴀʏɪ."))
         except Exception as e:
             log_ub_error("delpic", e)
 
@@ -668,10 +671,10 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_username(client, message):
         try:
             if len(message.command) < 2:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.ᴜsᴇʀɴᴀᴍᴇ <ɴᴇᴡ_ᴜsᴇʀɴᴀᴍᴇ>`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.ᴜsᴇʀɴᴀᴍᴇ &lt;ɴᴇᴡ_ᴜsᴇʀɴᴀᴍᴇ&gt;</code>"))
             uname = message.command[1].lstrip("@")
             await client.set_username(uname)
-            await message.edit_text(q_wrap(f"「 **ᴜsᴇʀɴᴀᴍᴇ ᴜᴘᴅᴀᴛᴇᴅ** »\n\n✦ **ɴᴇᴡ:** `@{uname}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴜsᴇʀɴᴀᴍᴇ ᴜᴘᴅᴀᴛᴇᴅ</b> »\n\n✦ <b>ɴᴇᴡ:</b> <code>@{uname}</code>"))
         except Exception as e:
             log_ub_error("username", e)
 
@@ -683,7 +686,7 @@ def attach_all_userbot_handlers(ub: Client):
             )
             u = await client.get_users(target)
             await message.edit_text(
-                q_wrap(f"「 **ᴜsᴇʀ ɪɴꜰᴏ** »\n\n✦ **ɴᴀᴍᴇ:** `{u.first_name}`\n✦ **ɪᴅ:** `{u.id}`\n✦ **ᴜsᴇʀɴᴀᴍᴇ:** `@{u.username or 'ɴᴏɴᴇ'}`")
+                q_wrap(f"「 <b>ᴜsᴇʀ ɪɴꜰᴏ</b> »\n\n✦ <b>ɴᴀᴍᴇ:</b> <code>{u.first_name}</code>\n✦ <b>ɪᴅ:</b> <code>{u.id}</code>\n✦ <b>ᴜsᴇʀɴᴀᴍᴇ:</b> <code>@{u.username or 'ɴᴏɴᴇ'}</code>")
             )
         except Exception as e:
             log_ub_error("info", e)
@@ -692,7 +695,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_clone(client, message):
         try:
             if not message.reply_to_message or not message.reply_to_message.from_user:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** ᴜsᴇʀ ᴋᴇ ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.ᴄʟᴏɴᴇ`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> ᴜsᴇʀ ᴋᴇ ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + <code>.ᴄʟᴏɴᴇ</code>"))
             me = await client.get_me()
             my_chat = await client.get_chat("me")
             UB_STATE["saved_profile"] = {
@@ -707,7 +710,7 @@ def attach_all_userbot_handlers(ub: Client):
                 last_name=target_user.last_name or "",
                 bio=(getattr(target_chat, "bio", "") or "")[:70],
             )
-            await message.edit_text(q_wrap(f"「 **ᴘʀᴏꜰɪʟᴇ ᴄʟᴏɴᴇᴅ** »\n\n✦ ᴄʟᴏɴᴇᴅ `{target_user.first_name}`."))
+            await message.edit_text(q_wrap(f"「 <b>ᴘʀᴏꜰɪʟᴇ ᴄʟᴏɴᴇᴅ</b> »\n\n✦ ᴄʟᴏɴᴇᴅ <code>{target_user.first_name}</code>."))
         except Exception as e:
             log_ub_error("clone", e)
 
@@ -722,21 +725,21 @@ def attach_all_userbot_handlers(ub: Client):
                 last_name=saved.get("last_name", ""),
                 bio=saved.get("bio", "")[:70],
             )
-            await message.edit_text(q_wrap("「 **ᴘʀᴏꜰɪʟᴇ ʀᴇsᴛᴏʀᴇᴅ** »\n\n✦ ᴏʀɪɢɪɴᴀʟ ᴘʀᴏꜰɪʟᴇ ᴡᴀᴘᴀs sᴇᴛ ʜᴏ ɢᴀʏᴀ."))
+            await message.edit_text(q_wrap("「 <b>ᴘʀᴏꜰɪʟᴇ ʀᴇsᴛᴏʀᴇᴅ</b> »\n\n✦ ᴏʀɪɢɪɴᴀʟ ᴘʀᴏꜰɪʟᴇ ᴡᴀᴘᴀs sᴇᴛ ʜᴏ ɢᴀʏᴀ."))
         except Exception as e:
             log_ub_error("restclone", e)
 
     @ub.on_message(filters.command("premiumon", prefixes=".") & filters.me)
     async def cn_premiumon(client, message):
         try:
-            await message.edit_text(q_wrap("「 **ᴘʀᴇᴍɪᴜᴍ ᴍᴏᴅᴇ ᴏɴ** »\n\n✦ ᴘʀᴇᴍɪᴜᴍ ᴘʀᴇꜰᴇʀᴇɴᴄᴇ ᴇɴᴀʙʟᴇᴅ."))
+            await message.edit_text(q_wrap("「 <b>ᴘʀᴇᴍɪᴜᴍ ᴍᴏᴅᴇ ᴏɴ</b> »\n\n✦ ᴘʀᴇᴍɪᴜᴍ ᴘʀᴇꜰᴇʀᴇɴᴄᴇ ᴇɴᴀʙʟᴇᴅ."))
         except Exception as e:
             log_ub_error("premiumon", e)
 
     @ub.on_message(filters.command("premiumoff", prefixes=".") & filters.me)
     async def cn_premiumoff(client, message):
         try:
-            await message.edit_text(q_wrap("「 **ᴘʀᴇᴍɪᴜᴍ ᴍᴏᴅᴇ ᴏꜰꜰ** »\n\n✦ ᴘʀᴇᴍɪᴜᴍ ᴘʀᴇꜰᴇʀᴇɴᴄᴇ ᴅɪsᴀʙʟᴇᴅ."))
+            await message.edit_text(q_wrap("「 <b>ᴘʀᴇᴍɪᴜᴍ ᴍᴏᴅᴇ ᴏꜰꜰ</b> »\n\n✦ ᴘʀᴇᴍɪᴜᴍ ᴘʀᴇꜰᴇʀᴇɴᴄᴇ ᴅɪsᴀʙʟᴇᴅ."))
         except Exception as e:
             log_ub_error("premiumoff", e)
 
@@ -748,9 +751,9 @@ def attach_all_userbot_handlers(ub: Client):
                 int(message.command[1]) if len(message.command) > 1 and message.command[1].isdigit() else None
             )
             if not uid:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.ʙʟᴏᴄᴋ <ᴜsᴇʀ_ɪᴅ>` ʏᴀ ʀᴇᴘʟʏ"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.ʙʟᴏᴄᴋ &lt;ᴜsᴇʀ_ɪᴅ&gt;</code> ʏᴀ ʀᴇᴘʟʏ"))
             await client.block_user(uid)
-            await message.edit_text(q_wrap(f"「 **ᴜsᴇʀ ʙʟᴏᴄᴋᴇᴅ** »\n\n✦ `{uid}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴜsᴇʀ ʙʟᴏᴄᴋᴇᴅ</b> »\n\n✦ <code>{uid}</code>"))
         except Exception as e:
             log_ub_error("block", e)
 
@@ -761,9 +764,9 @@ def attach_all_userbot_handlers(ub: Client):
                 int(message.command[1]) if len(message.command) > 1 and message.command[1].isdigit() else None
             )
             if not uid:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.ᴜɴʙʟᴏᴄᴋ <ᴜsᴇʀ_ɪᴅ>` ʏᴀ ʀᴇᴘʟʏ"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.ᴜɴʙʟᴏᴄᴋ &lt;ᴜsᴇʀ_ɪᴅ&gt;</code> ʏᴀ ʀᴇᴘʟʏ"))
             await client.unblock_user(uid)
-            await message.edit_text(q_wrap(f"「 **ᴜsᴇʀ ᴜɴʙʟᴏᴄᴋᴇᴅ** »\n\n✦ `{uid}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴜsᴇʀ ᴜɴʙʟᴏᴄᴋᴇᴅ</b> »\n\n✦ <code>{uid}</code>"))
         except Exception as e:
             log_ub_error("unblock", e)
 
@@ -772,8 +775,8 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             res = await client.invoke(functions.contacts.GetBlocked(offset=0, limit=20))
             users = getattr(res, "users", [])
-            lines = [f"• `{u.first_name}` (`{u.id}`)" for u in users[:15]] or ["✦ ᴋᴏɪ ʙʟᴏᴄᴋᴇᴅ ᴜsᴇʀ ɴᴀʜɪ ʜᴀɪ."]
-            await message.edit_text(q_wrap("「 **ʙʟᴏᴄᴋᴇᴅ ᴜsᴇʀs** »\n\n" + "\n".join(lines)))
+            lines = [f"• <code>{u.first_name}</code> (<code>{u.id}</code>)" for u in users[:15]] or ["✦ ᴋᴏɪ ʙʟᴏᴄᴋᴇᴅ ᴜsᴇʀ ɴᴀʜɪ ʜᴀɪ."]
+            await message.edit_text(q_wrap("「 <b>ʙʟᴏᴄᴋᴇᴅ ᴜsᴇʀs</b> »\n\n" + "\n".join(lines)))
         except Exception as e:
             log_ub_error("blocked", e)
 
@@ -785,7 +788,7 @@ def attach_all_userbot_handlers(ub: Client):
             for u in getattr(res, "users", []):
                 await client.unblock_user(u.id)
                 count += 1
-            await message.edit_text(q_wrap(f"「 **ᴄʟᴇᴀʀᴇᴅ ʙʟᴏᴄᴋʟɪsᴛ** »\n\n✦ `{count}` ᴜɴʙʟᴏᴄᴋᴇᴅ."))
+            await message.edit_text(q_wrap(f"「 <b>ᴄʟᴇᴀʀᴇᴅ ʙʟᴏᴄᴋʟɪsᴛ</b> »\n\n✦ <code>{count}</code> ᴜɴʙʟᴏᴄᴋᴇᴅ."))
         except Exception as e:
             log_ub_error("clearblocked", e)
 
@@ -793,8 +796,8 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_sessions(client, message):
         try:
             auths = await client.invoke(functions.account.GetAuthorizations())
-            items = [f"• `{a.device_model}` ({a.platform}) - `{a.ip}`" for a in auths.authorizations[:10]]
-            await message.edit_text(q_wrap("「 **ᴀᴄᴛɪᴠᴇ sᴇssɪᴏɴs** »\n\n" + "\n".join(items)))
+            items = [f"• <code>{a.device_model}</code> ({a.platform}) - <code>{a.ip}</code>" for a in auths.authorizations[:10]]
+            await message.edit_text(q_wrap("「 <b>ᴀᴄᴛɪᴠᴇ sᴇssɪᴏɴs</b> »\n\n" + "\n".join(items)))
         except Exception as e:
             log_ub_error("sessions", e)
 
@@ -802,7 +805,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_privacy(client, message):
         try:
             await message.edit_text(
-                q_wrap(f"「 **ᴘʀɪᴠᴀᴄʏ sᴛᴀᴛᴜs** »\n\n✦ **ᴅᴍ ᴘʀɪᴠᴀᴄʏ:** `{UB_STATE['dm_privacy']}`\n✦ **ᴀᴘᴘʀᴏᴠᴇᴅ ᴅᴍs:** `{len(UB_STATE['approved_dms'])}`")
+                q_wrap(f"「 <b>ᴘʀɪᴠᴀᴄʏ sᴛᴀᴛᴜs</b> »\n\n✦ <b>ᴅᴍ ᴘʀɪᴠᴀᴄʏ:</b> <code>{UB_STATE['dm_privacy']}</code>\n✦ <b>ᴀᴘᴘʀᴏᴠᴇᴅ ᴅᴍs:</b> <code>{len(UB_STATE['approved_dms'])}</code>")
             )
         except Exception as e:
             log_ub_error("privacy", e)
@@ -811,7 +814,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_dmprivacyon(client, message):
         try:
             UB_STATE["dm_privacy"] = True
-            await message.edit_text(q_wrap("「 **ᴅᴍ ᴘʀɪᴠᴀᴄʏ ᴏɴ** »\n\n✦ ᴇɴᴀʙʟᴇᴅ."))
+            await message.edit_text(q_wrap("「 <b>ᴅᴍ ᴘʀɪᴠᴀᴄʏ ᴏɴ</b> »\n\n✦ ᴇɴᴀʙʟᴇᴅ."))
         except Exception as e:
             log_ub_error("dmprivacyon", e)
 
@@ -819,7 +822,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_dmprivacyoff(client, message):
         try:
             UB_STATE["dm_privacy"] = False
-            await message.edit_text(q_wrap("「 **ᴅᴍ ᴘʀɪᴠᴀᴄʏ ᴏꜰꜰ** »\n\n✦ ᴅɪsᴀʙʟᴇᴅ."))
+            await message.edit_text(q_wrap("「 <b>ᴅᴍ ᴘʀɪᴠᴀᴄʏ ᴏꜰꜰ</b> »\n\n✦ ᴅɪsᴀʙʟᴇᴅ."))
         except Exception as e:
             log_ub_error("dmprivacyoff", e)
 
@@ -828,7 +831,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             uid = message.reply_to_message.from_user.id if message.reply_to_message and message.reply_to_message.from_user else message.chat.id
             UB_STATE["approved_dms"].add(uid)
-            await message.edit_text(q_wrap(f"「 **ᴅᴍ ᴀᴘᴘʀᴏᴠᴇᴅ** »\n\n✦ `{uid}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴅᴍ ᴀᴘᴘʀᴏᴠᴇᴅ</b> »\n\n✦ <code>{uid}</code>"))
         except Exception as e:
             log_ub_error("dmapprove", e)
 
@@ -837,7 +840,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             uid = message.reply_to_message.from_user.id if message.reply_to_message and message.reply_to_message.from_user else message.chat.id
             UB_STATE["approved_dms"].discard(uid)
-            await message.edit_text(q_wrap(f"「 **ᴅᴍ ᴅɪsᴀᴘᴘʀᴏᴠᴇᴅ** »\n\n✦ `{uid}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴅᴍ ᴅɪsᴀᴘᴘʀᴏᴠᴇᴅ</b> »\n\n✦ <code>{uid}</code>"))
         except Exception as e:
             log_ub_error("dmunapprove", e)
 
@@ -846,9 +849,9 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_save(client, message):
         try:
             if not message.reply_to_message:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.sᴀᴠᴇ`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + <code>.sᴀᴠᴇ</code>"))
             await message.reply_to_message.forward("me")
-            await message.edit_text(q_wrap("「 **sᴀᴠᴇᴅ** »\n\n✦ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ᴍᴇɪɴ ʙʜᴇᴊ ᴅɪʏᴀ."))
+            await message.edit_text(q_wrap("「 <b>sᴀᴠᴇᴅ</b> »\n\n✦ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ᴍᴇɪɴ ʙʜᴇᴊ ᴅɪʏᴀ."))
         except Exception as e:
             log_ub_error("save", e)
 
@@ -866,7 +869,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             new_txt = " ".join(message.command[1:])
             if not message.reply_to_message or not new_txt:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.ᴇᴅɪᴛ <ɴᴇᴡ ᴛᴇxᴛ>`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + <code>.ᴇᴅɪᴛ &lt;ɴᴇᴡ ᴛᴇxᴛ&gt;</code>"))
             await message.reply_to_message.edit_text(new_txt)
             await message.delete()
         except Exception as e:
@@ -876,9 +879,9 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_pin(client, message):
         try:
             if not message.reply_to_message:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.ᴘɪɴ`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + <code>.ᴘɪɴ</code>"))
             await message.reply_to_message.pin(disable_notification=True)
-            await message.edit_text(q_wrap("「 **ᴘɪɴɴᴇᴅ** »\n\n✦ ᴍᴇssᴀɢᴇ ᴘɪɴ ʜᴏ ɢᴀʏᴀ."))
+            await message.edit_text(q_wrap("「 <b>ᴘɪɴɴᴇᴅ</b> »\n\n✦ ᴍᴇssᴀɢᴇ ᴘɪɴ ʜᴏ ɢᴀʏᴀ."))
         except Exception as e:
             log_ub_error("pin", e)
 
@@ -889,7 +892,7 @@ def attach_all_userbot_handlers(ub: Client):
                 await message.reply_to_message.unpin()
             else:
                 await client.unpin_all_chat_messages(message.chat.id)
-            await message.edit_text(q_wrap("「 **ᴜɴᴘɪɴɴᴇᴅ** »\n\n✦ ᴍᴇssᴀɢᴇ ᴜɴᴘɪɴ ʜᴏ ɢᴀʏᴀ."))
+            await message.edit_text(q_wrap("「 <b>ᴜɴᴘɪɴɴᴇᴅ</b> »\n\n✦ ᴍᴇssᴀɢᴇ ᴜɴᴘɪɴ ʜᴏ ɢᴀʏᴀ."))
         except Exception as e:
             log_ub_error("unpin", e)
 
@@ -897,7 +900,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_purge(client, message):
         try:
             if not message.reply_to_message:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + `.ᴘᴜʀɢᴇ`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> ᴍᴇssᴀɢᴇ ᴘᴀʀ ʀᴇᴘʟʏ + <code>.ᴘᴜʀɢᴇ</code>"))
             msg_ids = list(range(message.reply_to_message.id, message.id + 1))
             await client.delete_messages(message.chat.id, msg_ids)
         except Exception as e:
@@ -959,7 +962,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_vcloggeron(client, message):
         try:
             UB_STATE["vc_logger"] = True
-            await message.edit_text(q_wrap("「 **ᴠᴄ ʟᴏɢɢᴇʀ ᴏɴ** »\n\n✦ ᴇɴᴀʙʟᴇᴅ."))
+            await message.edit_text(q_wrap("「 <b>ᴠᴄ ʟᴏɢɢᴇʀ ᴏɴ</b> »\n\n✦ ᴇɴᴀʙʟᴇᴅ."))
         except Exception as e:
             log_ub_error("vcloggeron", e)
 
@@ -967,7 +970,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_vcloggeroff(client, message):
         try:
             UB_STATE["vc_logger"] = False
-            await message.edit_text(q_wrap("「 **ᴠᴄ ʟᴏɢɢᴇʀ ᴏꜰꜰ** »\n\n✦ ᴅɪsᴀʙʟᴇᴅ."))
+            await message.edit_text(q_wrap("「 <b>ᴠᴄ ʟᴏɢɢᴇʀ ᴏꜰꜰ</b> »\n\n✦ ᴅɪsᴀʙʟᴇᴅ."))
         except Exception as e:
             log_ub_error("vcloggeroff", e)
 
@@ -975,7 +978,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_stop(client, message):
         try:
             UB_STATE["tag_active"] = False
-            await message.edit_text(q_wrap("「 **sᴛᴏᴘᴘᴇᴅ** »\n\n✦ ᴛᴀɢɢɪɴɢ sᴛᴏᴘ ʜᴏ ɢᴀʏᴀ."))
+            await message.edit_text(q_wrap("「 <b>sᴛᴏᴘᴘᴇᴅ</b> »\n\n✦ ᴛᴀɢɢɪɴɢ sᴛᴏᴘ ʜᴏ ɢᴀʏᴀ."))
         except Exception as e:
             log_ub_error("stop", e)
 
@@ -985,7 +988,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             txt = " ".join(message.command[1:]) or "ᴄᴏᴅᴇʀɴᴏᴠᴀ"
             sc = to_small_caps(txt)
-            await message.edit_text(q_wrap(f"「 **sᴛʏʟɪsʜ ꜰᴏɴᴛ** »\n\n✦ `{sc}`"))
+            await message.edit_text(q_wrap(f"「 <b>sᴛʏʟɪsʜ ꜰᴏɴᴛ</b> »\n\n✦ <code>{sc}</code>"))
         except Exception as e:
             log_ub_error("font", e)
 
@@ -995,7 +998,7 @@ def attach_all_userbot_handlers(ub: Client):
             reason = " ".join(message.command[1:]) or "ʙᴜsʏ"
             UB_STATE["afk"] = True
             UB_STATE["afk_reason"] = reason
-            await message.edit_text(q_wrap(f"「 **ᴀꜰᴋ ᴇɴᴀʙʟᴇᴅ** »\n\n✦ **ʀᴇᴀsᴏɴ:** `{reason}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴀꜰᴋ ᴇɴᴀʙʟᴇᴅ</b> »\n\n✦ <b>ʀᴇᴀsᴏɴ:</b> <code>{reason}</code>"))
         except Exception as e:
             log_ub_error("afk", e)
 
@@ -1005,9 +1008,9 @@ def attach_all_userbot_handlers(ub: Client):
             expr = " ".join(message.command[1:])
             allowed = set("0123456789+-*/(). ")
             if not expr or not set(expr).issubset(allowed):
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.ᴄᴀʟᴄ 25 * 4 + 10`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.ᴄᴀʟᴄ 25 * 4 + 10</code>"))
             ans = eval(expr, {"__builtins__": None}, {})
-            await message.edit_text(q_wrap(f"「 **ᴄᴀʟᴄᴜʟᴀᴛᴏʀ** »\n\n✦ `{expr}` = `{ans}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴄᴀʟᴄᴜʟᴀᴛᴏʀ</b> »\n\n✦ <code>{expr}</code> = <code>{ans}</code>"))
         except Exception as e:
             log_ub_error("calc", e)
 
@@ -1015,7 +1018,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_time(client, message):
         try:
             now = datetime.datetime.now().strftime("%d-%m-%Y | %I:%M:%S %p")
-            await message.edit_text(q_wrap(f"「 **ᴄᴜʀʀᴇɴᴛ ᴛɪᴍᴇ** »\n\n✦ `{now}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴄᴜʀʀᴇɴᴛ ᴛɪᴍᴇ</b> »\n\n✦ <code>{now}</code>"))
         except Exception as e:
             log_ub_error("time", e)
 
@@ -1023,7 +1026,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_weather(client, message):
         try:
             city = " ".join(message.command[1:]) or "Delhi"
-            await message.edit_text(q_wrap(f"「 **ᴡᴇᴀᴛʜᴇʀ ({city})** »\n\n✦ ᴡᴇᴀᴛʜᴇʀ sᴛᴀᴛᴜs ꜰᴏʀ `{city}` ʀᴇᴀᴅʏ."))
+            await message.edit_text(q_wrap(f"「 <b>ᴡᴇᴀᴛʜᴇʀ ({city})</b> »\n\n✦ ᴡᴇᴀᴛʜᴇʀ sᴛᴀᴛᴜs ꜰᴏʀ <code>{city}</code> ʀᴇᴀᴅʏ."))
         except Exception as e:
             log_ub_error("weather", e)
 
@@ -1031,7 +1034,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_id(client, message):
         try:
             rep = message.reply_to_message.from_user.id if message.reply_to_message and message.reply_to_message.from_user else "ɴ/ᴀ"
-            await message.edit_text(q_wrap(f"「 **ɪᴅ ɪɴꜰᴏ** »\n\n✦ **ᴄʜᴀᴛ:** `{message.chat.id}`\n✦ **ᴜsᴇʀ:** `{message.from_user.id}`\n✦ **ʀᴇᴘʟʏ:** `{rep}`"))
+            await message.edit_text(q_wrap(f"「 <b>ɪᴅ ɪɴꜰᴏ</b> »\n\n✦ <b>ᴄʜᴀᴛ:</b> <code>{message.chat.id}</code>\n✦ <b>ᴜsᴇʀ:</b> <code>{message.from_user.id}</code>\n✦ <b>ʀᴇᴘʟʏ:</b> <code>{rep}</code>"))
         except Exception as e:
             log_ub_error("id", e)
 
@@ -1040,7 +1043,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             target = message.reply_to_message or message
             raw_str = str(target)[:3500]
-            await message.edit_text(q_wrap(f"「 **ᴍᴇssᴀɢᴇ ᴊsᴏɴ** »\n\n`{raw_str}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴍᴇssᴀɢᴇ ᴊsᴏɴ</b> »\n\n<code>{raw_str}</code>"))
         except Exception as e:
             log_ub_error("json", e)
 
@@ -1048,9 +1051,9 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_ping(client, message):
         try:
             start_t = time.time()
-            m = await message.edit_text(q_wrap("✦ **ᴘɪɴɢɪɴɢ...**"))
+            m = await message.edit_text(q_wrap("✦ <b>ᴘɪɴɢɪɴɢ...</b>"))
             ms = round((time.time() - start_t) * 1000, 2)
-            await m.edit_text(q_wrap(f"「 **ᴘᴏɴɢ!** »\n\n✦ **sᴘᴇᴇᴅ:** `{ms} ms`"))
+            await m.edit_text(q_wrap(f"「 <b>ᴘᴏɴɢ!</b> »\n\n✦ <b>sᴘᴇᴇᴅ:</b> <code>{ms} ms</code>"))
         except Exception as e:
             log_ub_error("ping", e)
 
@@ -1059,7 +1062,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             me = await client.get_me()
             await message.edit_text(
-                q_wrap(f"「 **ᴄᴏᴅᴇʀɴᴏᴠᴀ ᴜsᴇʀʙᴏᴛ ᴀʟɪᴠᴇ** »\n\n✦ **ᴜsᴇʀ:** `{me.first_name}` (`{me.id}`)\n✦ **sᴛᴀᴛᴜs:** `ᴏɴʟɪɴᴇ & ʀᴇᴀᴅʏ`")
+                q_wrap(f"「 <b>ᴄᴏᴅᴇʀɴᴏᴠᴀ ᴜsᴇʀʙᴏᴛ ᴀʟɪᴠᴇ</b> »\n\n✦ <b>ᴜsᴇʀ:</b> <code>{me.first_name}</code> (<code>{me.id}</code>)\n✦ <b>sᴛᴀᴛᴜs:</b> <code>ᴏɴʟɪɴᴇ & ʀᴇᴀᴅʏ</code>")
             )
         except Exception as e:
             log_ub_error("alive", e)
@@ -1072,8 +1075,8 @@ def attach_all_userbot_handlers(ub: Client):
             if "|" in raw:
                 trig, rep = [x.strip() for x in raw.split("|", 1)]
                 BOT_SETTINGS["auto_replies"][trig.lower()] = rep
-                return await message.edit_text(q_wrap(f"「 **ᴀᴜᴛᴏʀᴇᴘʟʏ sᴇᴛ** »\n\n✦ `{trig}` ➔ `{rep}`"))
-            await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.ᴀᴜᴛᴏʀᴇᴘʟʏ <ᴛʀɪɢɢᴇʀ> | <ʀᴇᴘʟʏ>`"))
+                return await message.edit_text(q_wrap(f"「 <b>ᴀᴜᴛᴏʀᴇᴘʟʏ sᴇᴛ</b> »\n\n✦ <code>{trig}</code> ➔ <code>{rep}</code>"))
+            await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.ᴀᴜᴛᴏʀᴇᴘʟʏ &lt;ᴛʀɪɢɢᴇʀ&gt; | &lt;ʀᴇᴘʟʏ&gt;</code>"))
         except Exception as e:
             log_ub_error("autoreply", e)
 
@@ -1081,7 +1084,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_autoseen(client, message):
         try:
             UB_STATE["autoseen"] = not UB_STATE["autoseen"]
-            await message.edit_text(q_wrap(f"「 **ᴀᴜᴛᴏsᴇᴇɴ** »\n\n✦ `{'ᴏɴ' if UB_STATE['autoseen'] else 'ᴏꜰꜰ'}`"))
+            await message.edit_text(q_wrap(f"「 <b>ᴀᴜᴛᴏsᴇᴇɴ</b> »\n\n✦ <code>{'ᴏɴ' if UB_STATE['autoseen'] else 'ᴏꜰꜰ'}</code>"))
         except Exception as e:
             log_ub_error("autoseen", e)
 
@@ -1089,7 +1092,7 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_nightmode(client, message):
         try:
             UB_STATE["nightmode"] = not UB_STATE["nightmode"]
-            await message.edit_text(q_wrap(f"「 **ɴɪɢʜᴛ ᴍᴏᴅᴇ** »\n\n✦ `{'ᴏɴ' if UB_STATE['nightmode'] else 'ᴏꜰꜰ'}`"))
+            await message.edit_text(q_wrap(f"「 <b>ɴɪɢʜᴛ ᴍᴏᴅᴇ</b> »\n\n✦ <code>{'ᴏɴ' if UB_STATE['nightmode'] else 'ᴏꜰꜰ'}</code>"))
         except Exception as e:
             log_ub_error("nightmode", e)
 
@@ -1098,7 +1101,7 @@ def attach_all_userbot_handlers(ub: Client):
         try:
             txt = " ".join(message.command[1:]) or (message.reply_to_message.text if message.reply_to_message else "")
             if not txt:
-                return await message.edit_text(q_wrap("✦ **ᴜsᴀɢᴇ:** `.ɢᴄᴀsᴛ <ᴍᴇssᴀɢᴇ>`"))
+                return await message.edit_text(q_wrap("✦ <b>ᴜsᴀɢᴇ:</b> <code>.ɢᴄᴀsᴛ &lt;ᴍᴇssᴀɢᴇ&gt;</code>"))
             sent = 0
             async for dialog in client.get_dialogs(limit=50):
                 if dialog.chat.type in ("group", "supergroup"):
@@ -1108,7 +1111,7 @@ def attach_all_userbot_handlers(ub: Client):
                         await asyncio.sleep(1.5)
                     except Exception:
                         pass
-            await message.edit_text(q_wrap(f"「 **ɢᴄᴀsᴛ ᴄᴏᴍᴘʟᴇᴛᴇᴅ** »\n\n✦ sᴇɴᴛ ᴛᴏ `{sent}` ɢʀᴏᴜᴘs."))
+            await message.edit_text(q_wrap(f"「 <b>ɢᴄᴀsᴛ ᴄᴏᴍᴘʟᴇᴛᴇᴅ</b> »\n\n✦ sᴇɴᴛ ᴛᴏ <code>{sent}</code> ɢʀᴏᴜᴘs."))
         except Exception as e:
             log_ub_error("gcast", e)
 
@@ -1116,14 +1119,14 @@ def attach_all_userbot_handlers(ub: Client):
     async def cn_backup(client, message):
         try:
             accs = await get_all_accounts()
-            await message.edit_text(q_wrap(f"「 **ʙᴀᴄᴋᴜᴘ sᴛᴀᴛᴜs** »\n\n✦ ᴍᴏɴɢᴏᴅʙ ᴍᴇɪɴ `{len(accs)}` ᴀᴄᴄᴏᴜɴᴛs sᴀꜰᴇ ʜᴀɪɴ."))
+            await message.edit_text(q_wrap(f"「 <b>ʙᴀᴄᴋᴜᴘ sᴛᴀᴛᴜs</b> »\n\n✦ ᴍᴏɴɢᴏᴅʙ ᴍᴇɪɴ <code>{len(accs)}</code> ᴀᴄᴄᴏᴜɴᴛs sᴀꜰᴇ ʜᴀɪɴ."))
         except Exception as e:
             log_ub_error("backup", e)
 
     @ub.on_message(filters.command("restart", prefixes=".") & filters.me)
     async def cn_restart(client, message):
         try:
-            await message.edit_text(q_wrap("「 **ʀᴇsᴛᴀʀᴛɪɴɢ ᴜsᴇʀʙᴏᴛ** »\n\n✦ sᴇssɪᴏɴ ʀᴇʟᴏᴀᴅ ʜᴏ ʀᴀʜᴀ ʜᴀɪ..."))
+            await message.edit_text(q_wrap("「 <b>ʀᴇsᴛᴀʀᴛɪɴɢ ᴜsᴇʀʙᴏᴛ</b> »\n\n✦ sᴇssɪᴏɴ ʀᴇʟᴏᴀᴅ ʜᴏ ʀᴀʜᴀ ʜᴀɪ..."))
         except Exception as e:
             log_ub_error("restart", e)
 
