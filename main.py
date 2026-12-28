@@ -39,6 +39,7 @@ app = Client(
     api_id=API_ID,
     api_hash=API_HASH,
     bot_token=BOT_TOKEN,
+    in_memory=True,
     parse_mode=ParseMode.HTML,
 )
 
@@ -232,8 +233,6 @@ async def main():
     await app.start()
     me = await app.get_me()
     print(f"Userid_bot started as @{me.username} ({me.id})...", flush=True)
-    # Temporarily skip restore to isolate /start polling:
-    # asyncio.create_task(restore_saved_userbots())
     await asyncio.Event().wait()
 
 
